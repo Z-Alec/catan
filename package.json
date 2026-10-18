@@ -13,6 +13,7 @@
     "start": "npm run build && npm run start -w @hexlands/server",
     "share": "node scripts/share.mjs",
     "test": "vitest run",
+    "e2e": "tsx scripts/e2e.mjs",
     "typecheck": "tsc -p packages/engine && tsc -p packages/server && tsc -p packages/client"
   },
   "devDependencies": {
