@@ -207,6 +207,22 @@ describe('host', () => {
     expect(h.room.settings.vpToWin).toBe(12);
   });
 
+  it('moves points to win to the chosen expansion default unless the host sets them too', () => {
+    const { h } = seated(3);
+    h.send('c1', { type: 'updateSettings', settings: { expansion: 'ck' } });
+    expect(h.room.settings).toMatchObject({ expansion: 'ck', vpToWin: 13 });
+
+    h.send('c1', { type: 'updateSettings', settings: { vpToWin: 15 } });
+    h.send('c1', { type: 'updateSettings', settings: { expansion: 'ck' } });
+    expect(h.room.settings.vpToWin).toBe(15);
+
+    h.send('c1', { type: 'updateSettings', settings: { expansion: 'base' } });
+    expect(h.room.settings.vpToWin).toBe(10);
+
+    h.send('c1', { type: 'updateSettings', settings: { expansion: 'ck', vpToWin: 11 } });
+    expect(h.room.settings).toMatchObject({ expansion: 'ck', vpToWin: 11 });
+  });
+
   it('cannot shrink the table below the seated count', () => {
     const { h } = seated(4);
     h.send('c1', { type: 'updateSettings', settings: { maxPlayers: 3 } });

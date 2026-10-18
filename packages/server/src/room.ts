@@ -1,4 +1,5 @@
 import {
+  defaultSettings,
   PLAYER_COLORS,
   type Action,
   type ChatMessage,
@@ -212,10 +213,16 @@ function updateSettings(room: Room, player: PlayerId, patch: Partial<Settings>):
   const denied = hostCheck(room, player);
   if (denied !== null) return denied;
   if (room.status !== 'lobby') return 'Only possible in the lobby';
-  const settings = { ...room.settings, ...patch };
+  const settings = patchSettings(room.settings, patch);
   if (settings.maxPlayers < room.seats.length) return 'More players are seated than that';
   const next = { ...room, settings };
   return { room: next, out: roomOut(next) };
+}
+
+function patchSettings(current: Settings, patch: Partial<Settings>): Settings {
+  const switchedTo = patch.expansion !== undefined && patch.expansion !== current.expansion ? patch.expansion : null;
+  const vpToWin = patch.vpToWin ?? (switchedTo === null ? current.vpToWin : defaultSettings(switchedTo).vpToWin);
+  return { ...current, ...patch, vpToWin };
 }
 
 function kick(room: Room, player: PlayerId, target: PlayerId): Outcome {
