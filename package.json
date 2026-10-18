@@ -2,14 +2,18 @@
   "name": "hexlands",
   "private": true,
   "type": "module",
-  "workspaces": ["packages/engine", "packages/server", "packages/client"],
+  "workspaces": [
+    "packages/engine",
+    "packages/server",
+    "packages/client"
+  ],
   "scripts": {
     "dev": "concurrently -n server,client \"npm run dev -w @hexlands/server\" \"npm run dev -w @hexlands/client\"",
     "build": "npm run build -w @hexlands/client",
     "start": "npm run build && npm run start -w @hexlands/server",
     "share": "node scripts/share.mjs",
     "test": "vitest run",
-    "typecheck": "tsc -b packages/engine packages/server packages/client"
+    "typecheck": "tsc -p packages/engine && tsc -p packages/server && tsc -p packages/client"
   },
   "devDependencies": {
     "concurrently": "^9.0.0",
