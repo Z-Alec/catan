@@ -1,4 +1,5 @@
 import {
+  addressees,
   defaultSettings,
   PLAYER_COLORS,
   type Action,
@@ -276,15 +277,9 @@ function backToLobby(room: Room, player: PlayerId): Outcome {
   return { room: next, out: roomOut(next) };
 }
 
-function awaitedPlayers(game: GameState): PlayerId[] {
-  if (game.phase.kind === 'discard') return Object.keys(game.phase.pending) as PlayerId[];
-  const current = game.order[game.turnIndex];
-  return current === undefined ? [] : [current];
-}
-
 function awaitsOffline(room: Room, game: GameState): boolean {
   const offline = new Set(room.seats.filter((s) => !s.connected).map((s) => s.id));
-  return awaitedPlayers(game).some((id) => offline.has(id));
+  return addressees(game).some((id) => offline.has(id));
 }
 
 function withPresenceDeadline(room: Room, env: RoomEnv): Room {

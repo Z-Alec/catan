@@ -61,6 +61,10 @@ function fakeEngine(seconds: number | null = TURN_SECONDS) {
     createGame: (_settings, players) => asGame({ phase: { kind: 'main' }, moves: 0, order: players.map((p) => p.id), turnIndex: 0 }),
     applyAction: (state: GameState, _player: PlayerId, action: Action): ActionResult => {
       const game = asFake(state);
+      if (action.type === 'skip') {
+        const builder = game.order[1]!;
+        return { ok: true, state: asGame({ ...game, phase: { kind: 'specialBuild', builder, remaining: [] } }), events: [] };
+      }
       if (action.type === 'endTurn') return { ok: true, state: asGame({ ...game, moves: game.moves + 1 }), events: [] };
       if (action.type === 'buyDev') {
         return { ok: true, state: asGame({ ...game, phase: { kind: 'gameOver', winner: 'p1' as PlayerId } }), events: [] };
@@ -412,6 +416,13 @@ describe('offline player with the timer off', () => {
     h.drop('c1');
     h.join('c9', 'Ann', ids[0]!.token);
     expect(h.room.turnDeadline).toBeNull();
+  });
+
+  it('waits on an offline player who must act out of turn', () => {
+    const { h } = untimed();
+    h.send('c1', { type: 'action', action: { type: 'skip' } });
+    h.drop('c2');
+    expect(h.room.turnDeadline).toBe(h.env.now + OFFLINE_GRACE_MS);
   });
 
   it('ignores a player who is not being waited on', () => {
