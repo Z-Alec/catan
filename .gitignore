@@ -3,3 +3,4 @@ dist/
 .audit/
 *.log
 *.tsbuildinfo
+.playwright-mcp/
