@@ -3,17 +3,16 @@ import { bundleFromCards, cardsInHand } from './cards.js';
 import { legalPlacements } from './hints.js';
 import { pick, shuffleInPlace } from './rng.js';
 import { addressees } from './rules.js';
-import { RESOURCES, type Action, type GameState, type Phase, type PlayerId, type TurnTimer } from './types.js';
+import { RESOURCES, type Action, type GameState, type Phase, type PlayerId } from './types.js';
 
-type TimedTimer = Exclude<TurnTimer, 'off'>;
 type TimerBucket = 'setup' | 'turn' | 'robber' | 'discard' | 'quick';
 
-const SECONDS: Record<TimerBucket, Record<TimedTimer, number>> = {
-  setup: { slow: 60, normal: 45, fast: 30 },
-  turn: { slow: 120, normal: 90, fast: 60 },
-  robber: { slow: 45, normal: 30, fast: 20 },
-  discard: { slow: 30, normal: 30, fast: 30 },
-  quick: { slow: 30, normal: 20, fast: 15 },
+const SHARE_OF_TURN: Record<TimerBucket, { ratio: number; floor: number }> = {
+  setup: { ratio: 1 / 2, floor: 20 },
+  turn: { ratio: 1, floor: 0 },
+  robber: { ratio: 1 / 3, floor: 15 },
+  discard: { ratio: 1 / 2, floor: 15 },
+  quick: { ratio: 1 / 4, floor: 15 },
 };
 
 const BUCKET: Record<Phase['kind'], TimerBucket | null> = {
@@ -43,10 +42,11 @@ const BUCKET: Record<Phase['kind'], TimerBucket | null> = {
 };
 
 export function turnSeconds(state: GameState): number | null {
-  const timer = state.settings.turnTimer;
+  const turn = state.settings.turnTimer;
   const bucket = BUCKET[state.phase.kind];
-  if (timer === 'off' || bucket === null) return null;
-  return SECONDS[bucket][timer];
+  if (turn === 'off' || bucket === null) return null;
+  const { ratio, floor } = SHARE_OF_TURN[bucket];
+  return Math.max(floor, Math.round(turn * ratio));
 }
 
 function mustApply(state: GameState, player: PlayerId, action: Action, now: number): GameState {

@@ -41,6 +41,7 @@ import {
 import { pick } from './rng.js';
 import { addressees, currentPlayer, legalRobberTiles, occupancy, playersOnTile, tradeRates, TILE_RESOURCE } from './rules.js';
 import { awardLargestArmy, awardLongestRoad, victoryPoints } from './scoring.js';
+import { tallyStats } from './stats.js';
 import {
   RESOURCES,
   type Action,
@@ -89,6 +90,7 @@ function grantStartingResources(ctx: Ctx, vertex: number): void {
     if (resource) gained[resource] = (gained[resource] ?? 0) + 1;
   }
   moveCards(ctx.s.bank, seat(ctx.s, ctx.actor).hand, gained);
+  if (bundleSize(gained) > 0) ctx.events.push({ type: 'produced', gains: { [ctx.actor]: gained } });
 }
 
 function placeSettlement(ctx: Ctx, { vertex }: ActionOf<'placeSettlement'>): void {
@@ -170,7 +172,6 @@ function stealFrom(ctx: Ctx, victim: PlayerId): void {
   const victimHand = seat(s, victim).hand;
   const card = pick(s.rng, cardsInHand(victimHand));
   moveCards(victimHand, seat(s, ctx.actor).hand, { [card]: 1 });
-  s.stats.resourcesStolen[ctx.actor] = (s.stats.resourcesStolen[ctx.actor] ?? 0) + 1;
   ctx.events.push({ type: 'stole', thief: ctx.actor, victim, card });
 }
 
@@ -201,7 +202,6 @@ function buyDev(ctx: Ctx): void {
   pay(ctx, 'devCard');
   const card = s.devDeck.pop()!;
   seat(s, ctx.actor).devCards.push({ card, boughtOnTurn: s.turnNumber });
-  s.stats.devCardsBought[ctx.actor] = (s.stats.devCardsBought[ctx.actor] ?? 0) + 1;
   ctx.events.push({ type: 'boughtDev', player: ctx.actor });
 }
 
@@ -282,7 +282,6 @@ function bankTrade(ctx: Ctx, { give, get }: ActionOf<'bankTrade'>): void {
   if (!hasCards(s.bank, get)) fail('The bank does not have those cards');
   moveCards(hand, s.bank, give);
   moveCards(s.bank, hand, get);
-  s.stats.tradesMade[ctx.actor] = (s.stats.tradesMade[ctx.actor] ?? 0) + 1;
   ctx.events.push({ type: 'bankTrade', player: ctx.actor, give, get });
 }
 
@@ -314,7 +313,7 @@ function offerTrade(ctx: Ctx, { to, give, want, counterOf }: ActionOf<'offerTrad
   const id = s.nextTradeId as TradeId;
   s.nextTradeId += 1;
   s.trades.push({ id, from: actor, to: recipient, give, want, responses: {}, counterOf: counterOf ?? null });
-  ctx.events.push({ type: 'tradeOffered', trade: id, from: actor });
+  ctx.events.push({ type: 'tradeOffered', trade: id, from: actor, to: recipient, give, want });
 }
 
 function dropTrade(s: GameState, id: TradeId): void {
@@ -349,7 +348,6 @@ function confirmTrade(ctx: Ctx, { trade: id, with: partner }: ActionOf<'confirmT
   if (!hasCards(fromHand, trade.give) || !hasCards(otherHand, trade.want)) fail('Someone no longer has those cards');
   moveCards(fromHand, otherHand, trade.give);
   moveCards(otherHand, fromHand, trade.want);
-  for (const p of [trade.from, counterparty]) s.stats.tradesMade[p] = (s.stats.tradesMade[p] ?? 0) + 1;
   dropTrade(s, id);
   ctx.events.push({ type: 'playerTrade', from: trade.from, to: counterparty, give: trade.give, get: trade.want });
 }
@@ -492,6 +490,7 @@ export function runAction(
     throw error;
   }
   checkVictory(ctx);
+  tallyStats(ctx.s.stats, ctx.events, state.phase.kind);
   ctx.s.log = state.log.concat(ctx.events.map((event) => ({ turn: state.turnNumber, at: now, event })));
   return { ok: true, state: ctx.s, events: ctx.events };
 }

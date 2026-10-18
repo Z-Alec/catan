@@ -11,9 +11,11 @@ export function makePlayers(count: number): NewPlayer[] {
   }));
 }
 
+const RULEBOOK_SETTINGS: Partial<Settings> = { friendlyRobber: false, dice: 'random' };
+
 export function newGame(count: number, seed: number, overrides: Partial<Settings> = {}): GameState {
   const expansion: Expansion = overrides.expansion ?? 'base';
-  return createGame({ ...defaultSettings(expansion), ...overrides }, makePlayers(count), seed);
+  return createGame({ ...defaultSettings(expansion), ...RULEBOOK_SETTINGS, ...overrides }, makePlayers(count), seed);
 }
 
 export function emptyMainPhase(count: number, seed: number, overrides: Partial<Settings> = {}): GameState {

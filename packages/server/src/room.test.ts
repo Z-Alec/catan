@@ -31,7 +31,7 @@ const SETTINGS: Settings = {
   expansion: 'base',
   maxPlayers: 4,
   vpToWin: 10,
-  turnTimer: 'normal',
+  turnTimer: 60,
   discardLimit: 7,
   friendlyRobber: false,
   hiddenBank: false,

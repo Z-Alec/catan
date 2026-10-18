@@ -190,8 +190,6 @@ function produce(ctx: Ctx, total: number): Set<PlayerId> {
       moveCards(s.bank, seat(s, id).hand, { [card]: n });
       const bundle = (gains[id] ??= {});
       bundle[card] = (bundle[card] ?? 0) + n;
-      const stat = (s.stats.resourcesGained[id] ??= {});
-      stat[card] = (stat[card] ?? 0) + n;
     }
   }
   if (Object.keys(gains).length > 0) ctx.events.push({ type: 'produced', gains });
@@ -207,7 +205,6 @@ export function resolveRoll(ctx: Ctx, roll: DiceRoll): void {
   const { s } = ctx;
   s.lastRoll = roll;
   const total = roll.red + roll.yellow;
-  s.stats.rolls[total] = (s.stats.rolls[total] ?? 0) + 1;
   ctx.events.push({ type: 'rolled', player: ctx.actor, roll });
 
   let next: Phase = { kind: 'main' };

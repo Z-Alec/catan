@@ -461,7 +461,7 @@ function playRandomGame(expansion: Expansion, players: number, dice: DiceMode, s
     friendlyRobber: chance(rng, 0.5),
     hiddenBank: chance(rng, 0.5),
     discardLimit: chance(rng, 0.8) ? 7 : 9,
-    turnTimer: 'fast',
+    turnTimer: 15,
   });
   const perResource = state.bank.brick;
   const perCommodity = state.bank.cloth;

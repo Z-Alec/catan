@@ -1,15 +1,27 @@
 import {
   CARDS,
+  COMMODITIES,
+  MAX_DISCARD_LIMIT,
+  MAX_PLAYERS,
+  MAX_VP_TO_WIN,
+  MIN_DISCARD_LIMIT,
+  MIN_PLAYERS,
+  MIN_VP_TO_WIN,
   PLAYER_COLORS,
   RESOURCES,
+  TRACKS,
+  TURN_TIMERS,
   type Action,
+  type Card,
   type CardBundle,
   type ClientMessage,
+  type Commodity,
   type EdgeId,
   type ImprovementTrack,
+  type PlayableProgressCard,
   type PlayerColor,
   type PlayerId,
-  type ProgressCard,
+  type ProgressPlay,
   type Resource,
   type RoomId,
   type SessionToken,
@@ -23,6 +35,7 @@ export const MAX_NAME = 24;
 export const MAX_CHAT = 300;
 const MAX_ID = 10_000;
 const MAX_CARDS = 99;
+const MAX_SMITH_KNIGHTS = 2;
 const SHORT_ID = /^[A-Za-z0-9_-]{1,64}$/;
 
 export type Parsed = { ok: true; msg: ClientMessage } | { ok: false; error: string };
@@ -74,39 +87,88 @@ function shortId(raw: unknown, field: string): string {
   return raw;
 }
 
-function oneOf<T extends string>(raw: unknown, field: string, values: readonly T[]): T {
-  if (typeof raw !== 'string' || !(values as readonly string[]).includes(raw)) fail(field, values.join(' | '));
+function member<T extends string | number>(raw: unknown, field: string, values: readonly T[]): T {
+  if (!(values as readonly unknown[]).includes(raw)) fail(field, values.join(' | '));
   return raw as T;
 }
 
+function oneOf<T extends string>(raw: unknown, field: string, values: readonly T[]): T {
+  if (typeof raw !== 'string') fail(field, values.join(' | '));
+  return member(raw, field, values);
+}
+
 const keysOf = <T extends string>(members: Record<T, true>): T[] => Object.keys(members) as T[];
-
-const TRACKS = keysOf<ImprovementTrack>({ trade: true, politics: true, science: true });
-
-const PROGRESS_CARDS = keysOf<ProgressCard>({
-  alchemist: true, crane: true, engineer: true, inventor: true, irrigation: true, medicine: true, mining: true,
-  printer: true, roadBuildingProgress: true, smith: true, bishop: true, constitution: true, deserter: true,
-  diplomat: true, intrigue: true, saboteur: true, spy: true, warlord: true, wedding: true, commercialHarbor: true,
-  masterMerchant: true, merchant: true, merchantFleet: true, resourceMonopoly: true, tradeMonopoly: true,
-});
 
 const vertex = (o: Fields, key = 'vertex') => int(o[key], key, 0, MAX_ID) as VertexId;
 const edge = (o: Fields, key = 'edge') => int(o[key], key, 0, MAX_ID) as EdgeId;
 const tile = (o: Fields, key = 'tile') => int(o[key], key, 0, MAX_ID) as TileId;
 const trade = (o: Fields, key = 'trade') => int(o[key], key, 0, Number.MAX_SAFE_INTEGER) as TradeId;
+const dieFace = (o: Fields, key: string) => int(o[key], key, 1, 6);
 const playerId = (o: Fields, key: string) => shortId(o[key], key) as PlayerId;
 const resource = (o: Fields, key: string): Resource => oneOf(o[key], key, RESOURCES);
+const commodity = (o: Fields, key: string): Commodity => oneOf(o[key], key, COMMODITIES);
+const card = (o: Fields, key: string): Card => oneOf(o[key], key, CARDS);
 const track = (o: Fields): ImprovementTrack => oneOf(o.track, 'track', TRACKS);
-const progressCard = (o: Fields): ProgressCard => oneOf(o.card, 'card', PROGRESS_CARDS);
-const data = (o: Fields, key = 'data') => record(o[key], key);
+
+function list<T>(o: Fields, key: string, maxLength: number, item: (holder: Fields, key: string) => T): T[] {
+  const raw = o[key];
+  if (!Array.isArray(raw) || raw.length > maxLength) fail(key, `a list of at most ${maxLength}`);
+  return raw.map((value, i) => {
+    const field = `${key}[${i}]`;
+    return item({ [field]: value }, field);
+  });
+}
+
+function pair<T>(o: Fields, key: string, item: (holder: Fields, key: string) => T): [T, T] {
+  const items = list(o, key, 2, item);
+  if (items.length !== 2) fail(key, 'a list of 2');
+  return [items[0]!, items[1]!];
+}
 
 function bundle(o: Fields, key: string): CardBundle {
   const raw = record(o[key], key);
   const out: CardBundle = {};
-  for (const [card, count] of Object.entries(raw)) {
-    out[oneOf(card, `${key} card`, CARDS)] = int(count, `${key}.${card}`, 0, MAX_CARDS);
+  for (const [name, count] of Object.entries(raw)) {
+    out[oneOf(name, `${key} card`, CARDS)] = int(count, `${key}.${name}`, 0, MAX_CARDS);
   }
   return out;
+}
+
+type PlayParsers = { [K in PlayableProgressCard]: (o: Fields) => Extract<ProgressPlay, { card: K }> };
+
+const PLAYS: PlayParsers = {
+  alchemist: (o) => ({ card: 'alchemist', red: dieFace(o, 'red'), yellow: dieFace(o, 'yellow') }),
+  crane: () => ({ card: 'crane' }),
+  engineer: (o) => ({ card: 'engineer', city: vertex(o, 'city') }),
+  inventor: (o) => ({ card: 'inventor', tiles: pair(o, 'tiles', tile) }),
+  irrigation: () => ({ card: 'irrigation' }),
+  medicine: (o) => ({ card: 'medicine', settlement: vertex(o, 'settlement') }),
+  mining: () => ({ card: 'mining' }),
+  roadBuildingProgress: () => ({ card: 'roadBuildingProgress' }),
+  smith: (o) => ({ card: 'smith', knights: list(o, 'knights', MAX_SMITH_KNIGHTS, vertex) }),
+  bishop: (o) => ({ card: 'bishop', tile: tile(o) }),
+  deserter: (o) => ({ card: 'deserter', victim: playerId(o, 'victim') }),
+  diplomat: (o) => ({ card: 'diplomat', road: edge(o, 'road') }),
+  intrigue: (o) => ({ card: 'intrigue', knight: vertex(o, 'knight') }),
+  saboteur: () => ({ card: 'saboteur' }),
+  spy: (o) => ({ card: 'spy', victim: playerId(o, 'victim') }),
+  warlord: () => ({ card: 'warlord' }),
+  wedding: () => ({ card: 'wedding' }),
+  commercialHarbor: () => ({ card: 'commercialHarbor' }),
+  masterMerchant: (o) => ({ card: 'masterMerchant', victim: playerId(o, 'victim') }),
+  merchant: (o) => ({ card: 'merchant', tile: tile(o) }),
+  merchantFleet: (o) => ({ card: 'merchantFleet', good: card(o, 'good') }),
+  resourceMonopoly: (o) => ({ card: 'resourceMonopoly', resource: resource(o, 'resource') }),
+  tradeMonopoly: (o) => ({ card: 'tradeMonopoly', commodity: commodity(o, 'commodity') }),
+};
+
+const PLAYABLE_CARDS = Object.keys(PLAYS) as PlayableProgressCard[];
+
+const playableCard = (o: Fields, key = 'card'): PlayableProgressCard => oneOf(o[key], key, PLAYABLE_CARDS);
+
+function progressPlay(raw: unknown): ProgressPlay {
+  const o = record(raw, 'play');
+  return PLAYS[playableCard(o)](o);
 }
 
 type ActionParsers = { [K in Action['type']]: (o: Fields) => Extract<Action, { type: K }> };
@@ -140,24 +202,27 @@ const ACTIONS: ActionParsers = {
   confirmTrade: (o) => ({ type: 'confirmTrade', trade: trade(o), with: playerId(o, 'with') }),
   cancelTrade: (o) => ({ type: 'cancelTrade', trade: trade(o) }),
   endTurn: () => ({ type: 'endTurn' }),
+  skip: () => ({ type: 'skip' }),
   buildWall: (o) => ({ type: 'buildWall', vertex: vertex(o) }),
   improve: (o) => ({ type: 'improve', track: track(o) }),
+  placeMetropolis: (o) => ({ type: 'placeMetropolis', vertex: vertex(o) }),
   buildKnight: (o) => ({ type: 'buildKnight', vertex: vertex(o) }),
   activateKnight: (o) => ({ type: 'activateKnight', vertex: vertex(o) }),
   promoteKnight: (o) => ({ type: 'promoteKnight', vertex: vertex(o) }),
   moveKnight: (o) => ({ type: 'moveKnight', from: vertex(o, 'from'), to: vertex(o, 'to') }),
-  chaseRobber: (o) => ({ type: 'chaseRobber', knight: vertex(o, 'knight'), tile: tile(o) }),
-  relocateKnight: (o) => ({ type: 'relocateKnight', to: o.to === null ? null : vertex(o, 'to') }),
-  chooseProgressCard: (o) => ({ type: 'chooseProgressCard', card: progressCard(o) }),
+  chaseRobber: (o) => ({ type: 'chaseRobber', knight: vertex(o, 'knight') }),
+  relocateKnight: (o) => ({ type: 'relocateKnight', to: vertex(o, 'to') }),
+  removeKnight: (o) => ({ type: 'removeKnight', vertex: vertex(o) }),
+  chooseProgressTrack: (o) => ({ type: 'chooseProgressTrack', track: track(o) }),
   chooseAqueduct: (o) => ({ type: 'chooseAqueduct', card: resource(o, 'card') }),
   loseCity: (o) => ({ type: 'loseCity', vertex: vertex(o) }),
-  playProgress: (o) => ({
-    type: 'playProgress',
-    card: progressCard(o),
-    ...(o.data === undefined ? {} : { data: data(o) }),
-  }),
-  answerProgressPrompt: (o) => ({ type: 'answerProgressPrompt', data: data(o) }),
-  discardProgress: (o) => ({ type: 'discardProgress', card: progressCard(o) }),
+  playProgress: (o) => ({ type: 'playProgress', play: progressPlay(o.play) }),
+  discardProgress: (o) => ({ type: 'discardProgress', card: playableCard(o) }),
+  stealProgress: (o) => ({ type: 'stealProgress', card: playableCard(o) }),
+  takeCards: (o) => ({ type: 'takeCards', cards: bundle(o, 'cards') }),
+  giveCards: (o) => ({ type: 'giveCards', cards: bundle(o, 'cards') }),
+  offerHarbor: (o) => ({ type: 'offerHarbor', resource: resource(o, 'resource') }),
+  answerHarbor: (o) => ({ type: 'answerHarbor', commodity: commodity(o, 'commodity') }),
 };
 
 const ACTION_TYPES = Object.keys(ACTIONS) as Action['type'][];
@@ -171,10 +236,10 @@ type SettingsParsers = { [K in keyof Settings]: (raw: unknown) => Settings[K] };
 
 const SETTINGS: SettingsParsers = {
   expansion: (raw) => oneOf(raw, 'expansion', ['base', 'ck'] as const),
-  maxPlayers: (raw) => int(raw, 'maxPlayers', 3, 6) as Settings['maxPlayers'],
-  vpToWin: (raw) => int(raw, 'vpToWin', 3, 30),
-  turnTimer: (raw) => oneOf(raw, 'turnTimer', ['off', 'slow', 'normal', 'fast'] as const),
-  discardLimit: (raw) => int(raw, 'discardLimit', 3, 30),
+  maxPlayers: (raw) => int(raw, 'maxPlayers', MIN_PLAYERS, MAX_PLAYERS) as Settings['maxPlayers'],
+  vpToWin: (raw) => int(raw, 'vpToWin', MIN_VP_TO_WIN, MAX_VP_TO_WIN),
+  turnTimer: (raw) => member(raw, 'turnTimer', TURN_TIMERS),
+  discardLimit: (raw) => int(raw, 'discardLimit', MIN_DISCARD_LIMIT, MAX_DISCARD_LIMIT),
   friendlyRobber: (raw) => bool(raw, 'friendlyRobber'),
   hiddenBank: (raw) => bool(raw, 'hiddenBank'),
   dice: (raw) => oneOf(raw, 'dice', ['random', 'balanced'] as const),

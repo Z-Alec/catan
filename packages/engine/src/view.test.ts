@@ -4,7 +4,7 @@ import { act, current, emptyMainPhase, seatOf } from './testing.js';
 import { autoAct, turnSeconds } from './timeout.js';
 import { topology } from './topology.js';
 import { viewFor } from './view.js';
-import type { GameState, PlayerId } from './types.js';
+import type { GameState, Phase, PlayerId, TurnTimer } from './types.js';
 
 const topo = topology('standard');
 
@@ -77,13 +77,16 @@ describe('turn timer', () => {
     expect(turnSeconds({ ...state, phase: { kind: 'gameOver', winner: current(state) } })).toBeNull();
   });
 
-  it('gives shorter limits for faster presets', () => {
-    const main = (turnTimer: 'slow' | 'normal' | 'fast') => turnSeconds(emptyMainPhase(3, 1, { turnTimer }))!;
-    expect(main('slow')).toBeGreaterThan(main('normal'));
-    expect(main('normal')).toBeGreaterThan(main('fast'));
-    const setup = (turnTimer: 'slow' | 'normal' | 'fast') =>
-      turnSeconds({ ...emptyMainPhase(3, 1, { turnTimer }), phase: { kind: 'setup', round: 1, step: 'settlement', lastVertex: null } })!;
-    expect(setup('normal')).toBeLessThan(main('normal'));
+  it('gives the main turn the preset and derives the other phases from it', () => {
+    const at = (turnTimer: TurnTimer, phase: Phase) => turnSeconds({ ...emptyMainPhase(3, 1, { turnTimer }), phase });
+    const setup: Phase = { kind: 'setup', round: 1, step: 'settlement', lastVertex: null };
+    const discard: Phase = { kind: 'discard', pending: {}, then: { kind: 'main' } };
+    expect(at(60, { kind: 'main' })).toBe(60);
+    expect(at(120, { kind: 'preRoll' })).toBe(120);
+    expect(at(60, setup)).toBe(30);
+    expect(at(120, discard)).toBe(60);
+    expect(at(15, discard)).toBe(15);
+    expect(at(15, setup)).toBe(20);
   });
 });
 

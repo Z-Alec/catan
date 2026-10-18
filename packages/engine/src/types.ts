@@ -23,7 +23,8 @@ export const PLAYER_COLORS = ['red', 'blue', 'orange', 'white', 'green', 'purple
 export type PlayerColor = (typeof PLAYER_COLORS)[number];
 
 export type Expansion = 'base' | 'ck';
-export type TurnTimer = 'off' | 'slow' | 'normal' | 'fast';
+export const TURN_TIMERS = ['off', 15, 30, 60, 120] as const;
+export type TurnTimer = (typeof TURN_TIMERS)[number];
 export type DiceMode = 'random' | 'balanced';
 
 export interface Settings {
@@ -214,12 +215,17 @@ export interface Rng {
   seed: number;
 }
 
+export const INCOME_SOURCES = ['roll', 'steal', 'trade', 'cards'] as const;
+export type IncomeSource = (typeof INCOME_SOURCES)[number];
+export type Income = Record<IncomeSource, number>;
+
 export interface Stats {
   rolls: Record<number, number>;
   resourcesGained: Record<PlayerId, Partial<Hand>>;
-  resourcesStolen: Record<PlayerId, number>;
+  income: Record<PlayerId, Income>;
   tradesMade: Record<PlayerId, number>;
   devCardsBought: Record<PlayerId, number>;
+  devCardsPlayed: Record<PlayerId, number>;
 }
 
 export interface GameState {
@@ -264,7 +270,7 @@ export type GameEvent =
   | { type: 'yearOfPlenty'; player: PlayerId; cards: CardBundle }
   | { type: 'bankTrade'; player: PlayerId; give: CardBundle; get: CardBundle }
   | { type: 'playerTrade'; from: PlayerId; to: PlayerId; give: CardBundle; get: CardBundle }
-  | { type: 'tradeOffered'; trade: TradeId; from: PlayerId }
+  | { type: 'tradeOffered'; trade: TradeId; from: PlayerId; to: PlayerId | 'anyone'; give: CardBundle; want: CardBundle }
   | { type: 'longestRoad'; player: PlayerId | null }
   | { type: 'largestArmy'; player: PlayerId | null }
   | { type: 'turnEnded'; player: PlayerId; auto: boolean }

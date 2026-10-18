@@ -1,17 +1,25 @@
 import { useState } from 'react';
-import { RESOURCES, type GameView, type PlayerId, type PublicPlayer, type Stats } from '@hexlands/engine';
+import { INCOME_SOURCES, RESOURCES, type GameView, type IncomeSource, type PlayerId, type PublicPlayer, type Stats } from '@hexlands/engine';
 import { navigate } from '../router';
 import { CardIcon } from '../ui/CardIcon';
 import { PLAYER_HEX } from '../ui/palette';
 import { bundleSize, pips } from './rules';
 
-type Tab = 'overview' | 'dice' | 'resources' | 'activity';
+type Tab = 'overview' | 'dice' | 'resources' | 'income' | 'activity';
 const TABS: [Tab, string][] = [
   ['overview', 'Overview'],
   ['dice', 'Dice'],
   ['resources', 'Resources'],
+  ['income', 'Income'],
   ['activity', 'Activity'],
 ];
+
+const INCOME_LABEL: Record<IncomeSource, string> = {
+  roll: 'Dice',
+  steal: 'Robbing',
+  trade: 'Trading',
+  cards: 'Card effects',
+};
 
 function duration(view: GameView): string {
   const first = view.log[0]?.at;
@@ -121,6 +129,42 @@ function ResourcesTable({ players, stats }: { players: PublicPlayer[]; stats: St
   );
 }
 
+function IncomeTable({ players, stats }: { players: PublicPlayer[]; stats: Stats }) {
+  return (
+    <table className="score-table">
+      <thead>
+        <tr>
+          <th>Player</th>
+          {INCOME_SOURCES.map((source) => (
+            <th key={source} className="num">
+              {INCOME_LABEL[source]}
+            </th>
+          ))}
+          <th className="num">Total</th>
+        </tr>
+      </thead>
+      <tbody>
+        {players.map((p) => {
+          const income = stats.income[p.id];
+          return (
+            <tr key={p.id}>
+              <td>
+                <Who player={p} />
+              </td>
+              {INCOME_SOURCES.map((source) => (
+                <td key={source} className="num">
+                  {income?.[source] ?? 0}
+                </td>
+              ))}
+              <td className="num">{INCOME_SOURCES.reduce((sum, source) => sum + (income?.[source] ?? 0), 0)}</td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+  );
+}
+
 function ActivityTable({ players, stats }: { players: PublicPlayer[]; stats: Stats }) {
   return (
     <table className="score-table">
@@ -130,6 +174,7 @@ function ActivityTable({ players, stats }: { players: PublicPlayer[]; stats: Sta
           <th className="num">Trades</th>
           <th className="num">Cards stolen</th>
           <th className="num">Dev cards bought</th>
+          <th className="num">Cards played</th>
           <th className="num">Knights played</th>
           <th className="num">Longest road</th>
         </tr>
@@ -141,8 +186,9 @@ function ActivityTable({ players, stats }: { players: PublicPlayer[]; stats: Sta
               <Who player={p} />
             </td>
             <td className="num">{stats.tradesMade[p.id] ?? 0}</td>
-            <td className="num">{stats.resourcesStolen[p.id] ?? 0}</td>
+            <td className="num">{stats.income[p.id]?.steal ?? 0}</td>
             <td className="num">{stats.devCardsBought[p.id] ?? 0}</td>
+            <td className="num">{stats.devCardsPlayed[p.id] ?? 0}</td>
             <td className="num">{p.knightsPlayed}</td>
             <td className="num">{p.longestRoadLength}</td>
           </tr>
@@ -203,6 +249,7 @@ export function EndGame({
         <div className="endgame-grid">
           {tab === 'dice' && stats && <RollChart rolls={stats.rolls} />}
           {tab === 'resources' && stats && <ResourcesTable players={ranked} stats={stats} />}
+          {tab === 'income' && stats && <IncomeTable players={ranked} stats={stats} />}
           {tab === 'activity' && stats && <ActivityTable players={ranked} stats={stats} />}
           {tab === 'overview' && (
           <table className="score-table">
@@ -228,7 +275,7 @@ export function EndGame({
                     <td className="parts">{parts.map((p) => `${p.label} ${p.vp}`).join(' · ')}</td>
                     <td className="num">{gained ? bundleSize(gained) : '–'}</td>
                     <td className="num">{statFor(stats?.tradesMade, player.id) ?? '–'}</td>
-                    <td className="num">{statFor(stats?.resourcesStolen, player.id) ?? '–'}</td>
+                    <td className="num">{statFor(stats?.income, player.id)?.steal ?? '–'}</td>
                   </tr>
                 );
               })}

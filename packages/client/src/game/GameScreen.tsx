@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
 import {
+  COSTS,
+  PIECE_LIMITS,
   placementHints,
   RESOURCES,
+  tradeRates,
   type Action,
   type ChatMessage,
   type DevCard,
@@ -31,7 +34,7 @@ import { GameLog } from './GameLog';
 import { DevCardHand, groupDevCards, ResourceHand } from './Hand';
 import { IDLE, uiReducer, type UiEvent, type UiMode } from './mode';
 import { Countdown, PlayerPanel } from './PlayerPanel';
-import { COSTS, canAfford, currentPlayerId, isMyTurn, me, tradeRatios } from './rules';
+import { canAfford, currentPlayerId, isMyTurn, me, type BuildPiece } from './rules';
 import { boardTarget, turnPrompt } from './target';
 import { TradeComposer, TradeOffers } from './Trade';
 
@@ -50,7 +53,11 @@ export interface GameScreenProps {
 }
 
 const VOLUME_STEP = 10;
-const PIECE_LIMITS = { road: 15, settlement: 5, city: 4 } as const;
+const PIECE_LIMIT: Record<BuildPiece, number> = {
+  road: PIECE_LIMITS.roads,
+  settlement: PIECE_LIMITS.settlements,
+  city: PIECE_LIMITS.cities,
+};
 
 function typingInField(target: EventTarget | null): boolean {
   return target instanceof HTMLElement && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName));
@@ -124,7 +131,7 @@ function buildActions(view: GameView, mode: UiMode, hints: PlacementHints | null
     label,
     icon: piece,
     cost: COSTS[piece],
-    badge: PIECE_LIMITS[piece] - placed[piece],
+    badge: PIECE_LIMIT[piece] - placed[piece],
     hint: main && spots[piece] === 0 ? 'No legal spot right now' : undefined,
     enabled: main && canAfford(hand, COSTS[piece]) && spots[piece] > 0,
     pressed: placing(piece),
@@ -244,7 +251,7 @@ export function GameScreen({ view, turnDeadline, chat, seats, hostId, send, hint
             mode={mode}
             view={view}
             hand={player.hand}
-            ratios={tradeRatios(view, player)}
+            ratios={tradeRates(view, player.id)}
             canBank={mine && phase.kind === 'main'}
             dispatch={dispatch}
             onAct={act}

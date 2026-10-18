@@ -1,5 +1,15 @@
 import type { ReactNode } from 'react';
-import type { DiceMode, Expansion, Settings, TurnTimer } from '@hexlands/engine';
+import {
+  MAX_DISCARD_LIMIT,
+  MAX_VP_TO_WIN,
+  MIN_DISCARD_LIMIT,
+  MIN_VP_TO_WIN,
+  TURN_TIMERS,
+  type DiceMode,
+  type Expansion,
+  type Settings,
+  type TurnTimer,
+} from '@hexlands/engine';
 
 type Patch = (patch: Partial<Settings>) => void;
 
@@ -77,12 +87,14 @@ const PLAYER_COUNTS: { value: Settings['maxPlayers']; label: string }[] = [
   { value: 5, label: '5' },
   { value: 6, label: '6' },
 ];
-const TIMERS: { value: TurnTimer; label: string }[] = [
-  { value: 'off', label: 'Off' },
-  { value: 'slow', label: 'Slow' },
-  { value: 'normal', label: 'Normal' },
-  { value: 'fast', label: 'Fast' },
-];
+const SECONDS_PER_MINUTE = 60;
+
+export function timerLabel(timer: TurnTimer): string {
+  if (timer === 'off') return 'Off';
+  return timer < SECONDS_PER_MINUTE ? `${timer}s` : `${timer / SECONDS_PER_MINUTE} min`;
+}
+
+const TIMERS: { value: TurnTimer; label: string }[] = TURN_TIMERS.map((value) => ({ value, label: timerLabel(value) }));
 const DICE: { value: DiceMode; label: string }[] = [
   { value: 'random', label: 'Random' },
   { value: 'balanced', label: 'Balanced' },
@@ -103,13 +115,13 @@ export function SettingsPanel({ settings, editable, onChange }: { settings: Sett
           <Segmented value={settings.maxPlayers} options={PLAYER_COUNTS} disabled={locked} onChange={(maxPlayers) => onChange({ maxPlayers })} />
         </Row>
         <Row label="Points to win">
-          <Stepper value={settings.vpToWin} min={3} max={20} disabled={locked} onChange={(vpToWin) => onChange({ vpToWin })} />
+          <Stepper value={settings.vpToWin} min={MIN_VP_TO_WIN} max={MAX_VP_TO_WIN} disabled={locked} onChange={(vpToWin) => onChange({ vpToWin })} />
         </Row>
-        <Row label="Turn timer">
+        <Row label="Turn timer" help="Time for each turn; setup, discards and the robber scale with it">
           <Segmented value={settings.turnTimer} options={TIMERS} disabled={locked} onChange={(turnTimer) => onChange({ turnTimer })} />
         </Row>
         <Row label="Discard limit" help="Hands above this lose half on a 7">
-          <Stepper value={settings.discardLimit} min={5} max={20} disabled={locked} onChange={(discardLimit) => onChange({ discardLimit })} />
+          <Stepper value={settings.discardLimit} min={MIN_DISCARD_LIMIT} max={MAX_DISCARD_LIMIT} disabled={locked} onChange={(discardLimit) => onChange({ discardLimit })} />
         </Row>
         <Row label="Friendly robber" help="Robber skips players with 2 points or less">
           <Toggle value={settings.friendlyRobber} disabled={locked} onChange={(friendlyRobber) => onChange({ friendlyRobber })} />

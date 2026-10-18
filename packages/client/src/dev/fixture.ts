@@ -73,8 +73,6 @@ function player(
     hand: null,
     devCardCount: 0,
     devCards: null,
-    progressCardCount: 0,
-    progressCards: null,
     knightsPlayed: 0,
     publicVp: build.settlements.length + build.cities.length * 2,
     vp: null,
@@ -106,7 +104,7 @@ const LOG: LogEntry[] = [
   at(8, { type: 'playedDev', player: MIRA, card: 'knight' }),
   at(8, { type: 'rolled', player: MIRA, roll: { red: 6, yellow: 4, event: null } }),
   at(8, { type: 'produced', gains: { [MIRA]: { ore: 1, lumber: 1 } } }),
-  at(8, { type: 'tradeOffered', trade: 1 as TradeId, from: MIRA }),
+  at(8, { type: 'tradeOffered', trade: 1 as TradeId, from: MIRA, to: 'anyone', give: { ore: 1, wool: 1 }, want: { brick: 1 } }),
   at(8, { type: 'turnEnded', player: MIRA, auto: true }),
   at(9, { type: 'rolled', player: YOU, roll: { red: 3, yellow: 5, event: null } }),
   at(9, { type: 'produced', gains: { [YOU]: { grain: 1, ore: 1 }, [JUN]: { lumber: 2 } } }),
@@ -122,11 +120,11 @@ export function fixtureView(phase: Phase = { kind: 'main' }, activeIndex = 0): G
       expansion: 'base',
       maxPlayers: 4,
       vpToWin: 10,
-      turnTimer: 'normal',
+      turnTimer: 60,
       discardLimit: 7,
-      friendlyRobber: false,
+      friendlyRobber: true,
       hiddenBank: false,
-      dice: 'random',
+      dice: 'balanced',
     },
     board: {
       layout: 'standard',
@@ -192,9 +190,15 @@ export function fixtureView(phase: Phase = { kind: 'main' }, activeIndex = 0): G
     stats: {
       rolls: { 2: 1, 3: 2, 4: 3, 5: 4, 6: 6, 7: 5, 8: 7, 9: 4, 10: 3, 11: 2, 12: 1 },
       resourcesGained: { [YOU]: { brick: 4, ore: 6, grain: 5 }, [MIRA]: { wool: 7, lumber: 4 }, [TOBIAS]: { brick: 5, grain: 3 }, [JUN]: { lumber: 8, ore: 2 } },
-      resourcesStolen: { [YOU]: 1, [MIRA]: 0, [TOBIAS]: 2, [JUN]: 3 },
+      income: {
+        [YOU]: { roll: 15, steal: 1, trade: 3, cards: 2 },
+        [MIRA]: { roll: 11, steal: 0, trade: 4, cards: 0 },
+        [TOBIAS]: { roll: 8, steal: 2, trade: 2, cards: 0 },
+        [JUN]: { roll: 10, steal: 3, trade: 5, cards: 4 },
+      },
       tradesMade: { [YOU]: 3, [MIRA]: 4, [TOBIAS]: 2, [JUN]: 5 },
       devCardsBought: { [YOU]: 4, [MIRA]: 2, [TOBIAS]: 0, [JUN]: 2 },
+      devCardsPlayed: { [YOU]: 3, [MIRA]: 2, [TOBIAS]: 0, [JUN]: 1 },
     },
     log: LOG,
   };
@@ -218,6 +222,11 @@ export function fixtureHints(view: GameView, playerId: PlayerId): PlacementHints
     robberTiles: view.board.tiles.filter((t) => t.id !== view.robber).map((t) => t.id),
     walls: [],
     knights: [],
+    knight: { activate: [], promote: [], moves: {}, displace: {}, chaseRobber: [] },
+    improve: [],
+    metropolis: [],
+    loseCity: [],
+    relocate: [],
   };
 }
 

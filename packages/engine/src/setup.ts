@@ -3,6 +3,7 @@ import { emptyHand, handOf } from './cards.js';
 import { initialDiceDeck } from './dice.js';
 import { shuffledProgressDecks } from './progressDeck.js';
 import { shuffleInPlace } from './rng.js';
+import { emptyStats } from './stats.js';
 import type {
   Board,
   CkGameState,
@@ -15,7 +16,6 @@ import type {
   PlayerId,
   Rng,
   Settings,
-  Stats,
 } from './types.js';
 
 export interface NewPlayer {
@@ -38,6 +38,11 @@ const DEV_DECK: Record<Board['layout'], Record<DevCard, number>> = {
   extended: { knight: 20, victoryPoint: 5, roadBuilding: 3, yearOfPlenty: 3, monopoly: 3 },
 };
 
+export const MIN_VP_TO_WIN = 3;
+export const MAX_VP_TO_WIN = 20;
+export const MIN_DISCARD_LIMIT = 5;
+export const MAX_DISCARD_LIMIT = 20;
+
 const VP_TO_WIN: Record<Expansion, number> = { base: 10, ck: 13 };
 
 export function defaultSettings(expansion: Expansion = 'base'): Settings {
@@ -45,11 +50,11 @@ export function defaultSettings(expansion: Expansion = 'base'): Settings {
     expansion,
     maxPlayers: 4,
     vpToWin: VP_TO_WIN[expansion],
-    turnTimer: 'normal',
+    turnTimer: 60,
     discardLimit: 7,
-    friendlyRobber: false,
+    friendlyRobber: true,
     hiddenBank: false,
-    dice: 'random',
+    dice: 'balanced',
   };
 }
 
@@ -87,17 +92,6 @@ function newCkGame(rng: Rng): CkGameState {
     merchant: null,
     progressDecks: shuffledProgressDecks(rng),
     thisTurn: { fleetGood: null, craneDiscount: false },
-  };
-}
-
-function emptyStats(players: NewPlayer[]): Stats {
-  const perPlayer = <T>(value: () => T) => Object.fromEntries(players.map((p) => [p.id, value()]));
-  return {
-    rolls: Object.fromEntries(Array.from({ length: 11 }, (_, i) => [i + 2, 0])),
-    resourcesGained: perPlayer(() => ({})),
-    resourcesStolen: perPlayer(() => 0),
-    tradesMade: perPlayer(() => 0),
-    devCardsBought: perPlayer(() => 0),
   };
 }
 
@@ -141,7 +135,7 @@ export function createGame(settings: Settings, players: NewPlayer[], seed: numbe
     nextTradeId: 1,
     ck: ck ? newCkGame(rng) : null,
     rng,
-    stats: emptyStats(players),
+    stats: emptyStats(players.map((p) => p.id)),
     log: [],
   };
 }

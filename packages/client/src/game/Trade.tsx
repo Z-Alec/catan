@@ -1,10 +1,10 @@
-import type { Action, CardBundle, GameView, Hand, PlayerId, Resource, TradeOffer } from '@hexlands/engine';
+import type { Action, Card, CardBundle, GameView, Hand, PlayerId, Resource, TradeOffer } from '@hexlands/engine';
 import { RESOURCES } from '@hexlands/engine';
 import { CardIcon } from '../ui/CardIcon';
 import { PlayerName, type People } from '../ui/people';
 import type { TradeTab, UiEvent, UiMode } from './mode';
 import { CounterRow } from './ResourcePicker';
-import { bundleEntries, bundleSize, canAfford, currentPlayerId, type TradeRatios } from './rules';
+import { bundleEntries, bundleSize, canAfford, currentPlayerId } from './rules';
 
 type Act = (action: Action) => void;
 type Trading = Extract<UiMode, { kind: 'trading' }>;
@@ -26,7 +26,9 @@ export function Bundle({ cards }: { cards: CardBundle }) {
 
 const overlaps = (a: CardBundle, b: CardBundle) => RESOURCES.some((r) => (a[r] ?? 0) > 0 && (b[r] ?? 0) > 0);
 
-function bankLots(give: CardBundle, ratios: TradeRatios): number | null {
+type TradeRates = Record<Card, number>;
+
+function bankLots(give: CardBundle, ratios: TradeRates): number | null {
   let lots = 0;
   for (const r of RESOURCES) {
     const n = give[r] ?? 0;
@@ -48,7 +50,7 @@ export function TradeComposer({
   mode: Trading;
   view: GameView;
   hand: Hand;
-  ratios: TradeRatios;
+  ratios: TradeRates;
   canBank: boolean;
   dispatch: (e: UiEvent) => void;
   onAct: Act;

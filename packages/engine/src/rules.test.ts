@@ -79,6 +79,19 @@ describe('setup', () => {
     }
   });
 
+  it('logs the second settlement payout without counting it as income', () => {
+    let state = newGame(4, 11);
+    while (state.phase.kind === 'setup') state = autoAct(state, 0).state;
+    const payouts = state.log.flatMap(({ event }) => (event.type === 'produced' ? [event.gains] : []));
+    const paid = state.players.filter((p) => Object.values(p.hand).some((n) => n > 0));
+    expect(payouts).toHaveLength(paid.length);
+    for (const p of paid) {
+      const gains = payouts.find((g) => g[p.id])![p.id]!;
+      expect(handWith(gains)).toEqual(p.hand);
+      expect(state.stats.income[p.id]).toEqual({ roll: 0, steal: 0, trade: 0, cards: 0 });
+    }
+  });
+
   it('enforces the distance rule and that the road touches the new settlement', () => {
     let state = newGame(3, 2);
     const first = current(state);
@@ -504,6 +517,48 @@ describe('trading', () => {
     seatOf(state, me).settlements = [topo.edgeVertices[woolPort.edge]![0]];
     state = act(state, me, { type: 'bankTrade', give: { wool: 2 }, get: { grain: 1 } });
     expect(seatOf(state, me).hand).toEqual(handWith({ ore: 1, grain: 1 }));
+  });
+});
+
+describe('stats', () => {
+  it('records trade offers in the log and trade income for both sides', () => {
+    let state = emptyMainPhase(3, 14);
+    const [me, b] = state.order as [PlayerId, PlayerId];
+    seatOf(state, me).hand = handWith({ brick: 2 });
+    seatOf(state, b).hand = handWith({ ore: 1 });
+    const offered = applyAction(state, me, { type: 'offerTrade', to: b, give: { brick: 2 }, want: { ore: 1 } }, 0);
+    if (!offered.ok) throw new Error(offered.error);
+    expect(offered.events).toEqual([
+      { type: 'tradeOffered', trade: offered.state.trades[0]!.id, from: me, to: b, give: { brick: 2 }, want: { ore: 1 } },
+    ]);
+    state = act(offered.state, b, { type: 'respondTrade', trade: offered.state.trades[0]!.id, response: 'accept' });
+    state = act(state, me, { type: 'confirmTrade', trade: state.trades[0]!.id, with: b });
+    expect(state.stats.income[me]).toMatchObject({ trade: 1 });
+    expect(state.stats.income[b]).toMatchObject({ trade: 2 });
+    expect(state.stats.tradesMade).toMatchObject({ [me]: 1, [b]: 1 });
+  });
+
+  it('counts played development cards and the cards they bring in', () => {
+    let state = emptyMainPhase(3, 12);
+    const [me, b] = state.order as [PlayerId, PlayerId];
+    seatOf(state, me).devCards = [{ card: 'monopoly', boughtOnTurn: 0 }];
+    seatOf(state, b).hand = handWith({ ore: 3 });
+    state = act(state, me, { type: 'playMonopoly', card: 'ore' });
+    expect(state.stats.devCardsPlayed[me]).toBe(1);
+    expect(state.stats.income[me]).toEqual({ roll: 0, steal: 0, trade: 0, cards: 3 });
+  });
+
+  it('credits rolls and robber steals to their sources', () => {
+    const base = emptyMainPhase(3, 30);
+    const [me, b] = base.order as [PlayerId, PlayerId];
+    const tile = base.board.tiles.find((t) => t.id !== base.robber && t.token !== null)!;
+    seatOf(base, b).settlements = [topo.tileVertices[tile.id]![0]!];
+    const rolled = rollExactly({ ...base, phase: { kind: 'preRoll' } }, tile.token!);
+    const harvested = Object.values(seatOf(rolled, b).hand).reduce((sum, n) => sum + n, 0);
+    expect(harvested).toBeGreaterThan(0);
+    expect(rolled.stats.income[b]).toEqual({ roll: harvested, steal: 0, trade: 0, cards: 0 });
+    const robbing: GameState = { ...rolled, phase: { kind: 'moveRobber', then: { kind: 'main' } } };
+    expect(act(robbing, me, { type: 'moveRobber', tile: tile.id }).stats.income[me]).toMatchObject({ steal: 1 });
   });
 });
 

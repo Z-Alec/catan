@@ -1,13 +1,12 @@
 import { useState } from 'react';
 import type { Settings } from '@hexlands/engine';
+import { timerLabel } from '../lobby/SettingsPanel';
 import { navigate } from '../router';
 import { Modal } from '../ui/Modal';
 import { setPrefs, usePrefs } from '../ui/prefs';
 import { play } from '../ui/sound';
 
 type Open = 'closed' | 'menu' | 'settings' | 'leave';
-
-const TIMER_LABEL: Record<Settings['turnTimer'], string> = { off: 'Off', slow: 'Slow', normal: 'Normal', fast: 'Fast' };
 
 export const SHORTCUTS: [string, string][] = [
   ['Space', 'Roll the dice, or end your turn'],
@@ -26,7 +25,7 @@ function GameInfo({ settings, players }: { settings: Settings; players: number }
   const rows: [string, string][] = [
     ['Points to win', String(settings.vpToWin)],
     ['Discard limit', String(settings.discardLimit)],
-    ['Turn timer', TIMER_LABEL[settings.turnTimer]],
+    ['Turn timer', timerLabel(settings.turnTimer)],
     ['Expansion', settings.expansion === 'ck' ? 'Cities & Knights' : 'Base'],
     ['Players', String(players)],
     ['Dice', settings.dice === 'balanced' ? 'Balanced' : 'Random'],
