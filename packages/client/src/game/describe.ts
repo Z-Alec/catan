@@ -8,7 +8,7 @@ export type LogPart =
   | { kind: 'card'; card: Card }
   | { kind: 'dice'; roll: DiceRoll };
 
-export type LogLine = { tone: 'normal' | 'roll' | 'quiet' | 'highlight'; parts: LogPart[] };
+export type LogLine = { tone: 'normal' | 'roll' | 'quiet' | 'highlight' | 'notice'; parts: LogPart[] };
 
 export const DEV_LABEL: Record<DevCard, string> = {
   knight: 'Knight',

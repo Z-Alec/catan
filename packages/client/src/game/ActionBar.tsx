@@ -10,6 +10,7 @@ export interface ActionButton {
   label: string;
   icon: ActionIcon;
   cost?: CardBundle;
+  badge?: number;
   hint?: string;
   enabled: boolean;
   pressed?: boolean;
@@ -90,6 +91,7 @@ export function ActionBar({ actions, extra }: { actions: ActionButton[]; extra?:
             <Icon icon={a.icon} />
           </svg>
           <span className="action-label">{a.label}</span>
+          {a.badge !== undefined && <span className="action-badge">{a.badge}</span>}
           {(a.cost || a.hint) && (
             <span className="tip" role="tooltip">
               <strong>{a.label}</strong>

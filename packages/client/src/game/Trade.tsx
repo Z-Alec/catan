@@ -1,10 +1,10 @@
-import type { Action, CardBundle, GameView, Hand, PublicPlayer, Resource, TradeOffer } from '@hexlands/engine';
+import type { Action, CardBundle, GameView, Hand, PlayerId, Resource, TradeOffer } from '@hexlands/engine';
 import { RESOURCES } from '@hexlands/engine';
 import { CardIcon } from '../ui/CardIcon';
 import { PlayerName, type People } from '../ui/people';
 import type { TradeTab, UiEvent, UiMode } from './mode';
 import { CounterRow } from './ResourcePicker';
-import { bundleEntries, bundleSize, canAfford, playerEntries, type TradeRatios } from './rules';
+import { bundleEntries, bundleSize, canAfford, currentPlayerId, type TradeRatios } from './rules';
 
 type Act = (action: Action) => void;
 type Trading = Extract<UiMode, { kind: 'trading' }>;
@@ -126,8 +126,9 @@ export function TradeComposer({
   );
 }
 
-function OwnOffer({ offer, people, onAct }: { offer: TradeOffer; people: People; onAct: Act }) {
-  const replies = playerEntries(offer.responses);
+function OwnOffer({ offer, others, countered, people, onAct }: { offer: TradeOffer; others: PlayerId[]; countered: Set<PlayerId>; people: People; onAct: Act }) {
+  const askedOf = offer.to === 'anyone' ? others : [offer.to];
+  const accepted = askedOf.filter((pid) => offer.responses[pid] === 'accept');
   return (
     <article className="offer own">
       <header>
@@ -141,20 +142,24 @@ function OwnOffer({ offer, people, onAct }: { offer: TradeOffer; people: People;
         <span className="arrow">→</span>
         <Bundle cards={offer.want} />
       </div>
-      <div className="offer-replies">
-        {replies.length === 0 && <span className="muted">Waiting for replies…</span>}
-        {replies.map(([pid, reply]) => {
-          return reply === 'accept' ? (
-            <button key={pid} type="button" className="btn small accept" onClick={() => onAct({ type: 'confirmTrade', trade: offer.id, with: pid })}>
-              Trade with <PlayerName id={pid} people={people} />
-            </button>
-          ) : (
-            <span key={pid} className="declined">
-              <PlayerName id={pid} people={people} /> declined
-            </span>
+      <ul className="reply-list">
+        {askedOf.map((pid) => {
+          const reply = offer.responses[pid];
+          return (
+            <li key={pid} className={`reply ${reply ?? 'waiting'}`}>
+              <PlayerName id={pid} people={people} />
+              {reply === 'accept' ? (
+                <button type="button" className="btn small accept" onClick={() => onAct({ type: 'confirmTrade', trade: offer.id, with: pid })}>
+                  Trade
+                </button>
+              ) : (
+                <span className="reply-state">{reply === 'decline' ? 'declined' : countered.has(pid) ? 'sent a counter ↓' : 'thinking…'}</span>
+              )}
+            </li>
           );
         })}
-      </div>
+      </ul>
+      {accepted.length > 1 && <p className="muted reply-hint">Several players accepted. Pick one.</p>}
     </article>
   );
 }
@@ -162,20 +167,25 @@ function OwnOffer({ offer, people, onAct }: { offer: TradeOffer; people: People;
 function IncomingOffer({
   offer,
   you,
+  yourTurn,
   hand,
   people,
   onAct,
   onCounter,
 }: {
   offer: TradeOffer;
-  you: PublicPlayer['id'];
+  you: PlayerId;
+  yourTurn: boolean;
   hand: Hand | null;
   people: People;
   onAct: Act;
-  onCounter: () => void;
+  onCounter: (() => void) | null;
 }) {
   const reply = offer.responses[you];
   const affordable = canAfford(hand, offer.want);
+  const accept: Action = yourTurn
+    ? { type: 'confirmTrade', trade: offer.id, with: offer.from }
+    : { type: 'respondTrade', trade: offer.id, response: 'accept' };
   return (
     <article className="offer">
       <header>
@@ -194,9 +204,9 @@ function IncomingOffer({
           className={`btn small accept${reply === 'accept' ? ' chosen' : ''}`}
           disabled={!affordable || reply === 'accept'}
           title={affordable ? 'Accept' : "You don't have these cards"}
-          onClick={() => onAct({ type: 'respondTrade', trade: offer.id, response: 'accept' })}
+          onClick={() => onAct(accept)}
         >
-          {reply === 'accept' ? 'Accepted' : 'Accept'}
+          {reply === 'accept' ? 'Accepted' : yourTurn ? 'Trade' : 'Accept'}
         </button>
         <button
           type="button"
@@ -206,9 +216,11 @@ function IncomingOffer({
         >
           {reply === 'decline' ? 'Declined' : 'Decline'}
         </button>
-        <button type="button" className="btn small" onClick={onCounter}>
-          Counter
-        </button>
+        {onCounter && (
+          <button type="button" className="btn small" onClick={onCounter}>
+            Counter
+          </button>
+        )}
       </div>
     </article>
   );
@@ -231,20 +243,31 @@ export function TradeOffers({
   if (!you) return null;
   const visible = view.trades.filter((t) => t.from === you || t.to === you || t.to === 'anyone');
   if (visible.length === 0) return null;
+  const current = currentPlayerId(view);
+  const yourTurn = current === you;
+  const others = view.order.filter((id) => id !== you);
   return (
     <div className="offers">
       {visible.map((offer) =>
         offer.from === you ? (
-          <OwnOffer key={offer.id} offer={offer} people={people} onAct={onAct} />
+          <OwnOffer
+            key={offer.id}
+            offer={offer}
+            others={others}
+            countered={new Set(view.trades.filter((t) => t.counterOf === offer.id).map((t) => t.from))}
+            people={people}
+            onAct={onAct}
+          />
         ) : (
           <IncomingOffer
             key={offer.id}
             offer={offer}
             you={you}
+            yourTurn={yourTurn}
             hand={hand}
             people={people}
             onAct={onAct}
-            onCounter={() => dispatch({ type: 'counter', offer })}
+            onCounter={!yourTurn && offer.from === current ? () => dispatch({ type: 'counter', offer }) : null}
           />
         ),
       )}

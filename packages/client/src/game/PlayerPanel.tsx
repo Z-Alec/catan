@@ -1,7 +1,8 @@
-import type { ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import type { PublicPlayer } from '@hexlands/engine';
 import { PLAYER_HEX } from '../ui/palette';
 import { useNow } from '../ui/hooks';
+import { play } from '../ui/sound';
 
 export interface PlayerPanelProps {
   player: PublicPlayer;
@@ -10,14 +11,20 @@ export interface PlayerPanelProps {
   connected: boolean;
   longestRoad: boolean;
   largestArmy: boolean;
-  turnDeadline: number | null;
   extra?: ReactNode;
 }
 
-function Countdown({ deadline }: { deadline: number }) {
+const URGENT_SECONDS = 10;
+
+export function Countdown({ deadline, tick = false }: { deadline: number; tick?: boolean }) {
   const now = useNow(250);
   const left = Math.max(0, Math.ceil((deadline - now) / 1000));
-  const urgent = left <= 10;
+  const urgent = left <= URGENT_SECONDS;
+  const lastTick = useRef(left);
+  useEffect(() => {
+    if (tick && urgent && left > 0 && left !== lastTick.current) play('tick');
+    lastTick.current = left;
+  }, [left, tick, urgent]);
   return (
     <span className={`countdown${urgent ? ' urgent' : ''}`} aria-label="Turn time left">
       {Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}
@@ -60,7 +67,6 @@ export function PlayerPanel({
   connected,
   longestRoad,
   largestArmy,
-  turnDeadline,
   extra,
 }: PlayerPanelProps) {
   const vp = player.vp ?? player.publicVp;
@@ -76,7 +82,7 @@ export function PlayerPanel({
           {isYou && <em> (you)</em>}
         </span>
         {!connected && <span className="offline-dot" title="Disconnected" aria-label="Disconnected" />}
-        {active && turnDeadline !== null && <Countdown deadline={turnDeadline} />}
+        {active && <span className="thinking" aria-label="Taking their turn" />}
         <span className="vp" title="Victory points">
           {vp}
         </span>

@@ -12,6 +12,7 @@ import type {
   Settings,
 } from '@hexlands/engine';
 import {
+  OFFLINE_GRACE_MS,
   ABANDONED_AFTER_MS,
   CHAT_HISTORY,
   createRoom,
@@ -42,6 +43,8 @@ const TURN_SECONDS = 60;
 interface FakeGame {
   phase: GameState['phase'];
   moves: number;
+  order: PlayerId[];
+  turnIndex: number;
 }
 
 interface FakeView {
@@ -52,10 +55,10 @@ interface FakeView {
 const asGame = (game: FakeGame) => game as unknown as GameState;
 const asFake = (state: GameState) => state as unknown as FakeGame;
 
-function fakeEngine() {
+function fakeEngine(seconds: number | null = TURN_SECONDS) {
   const calls = { autoAct: 0 };
   const engine: Engine = {
-    createGame: () => asGame({ phase: { kind: 'main' }, moves: 0 }),
+    createGame: (_settings, players) => asGame({ phase: { kind: 'main' }, moves: 0, order: players.map((p) => p.id), turnIndex: 0 }),
     applyAction: (state: GameState, _player: PlayerId, action: Action): ActionResult => {
       const game = asFake(state);
       if (action.type === 'endTurn') return { ok: true, state: asGame({ ...game, moves: game.moves + 1 }), events: [] };
@@ -70,13 +73,13 @@ function fakeEngine() {
       const game = asFake(state);
       return { state: asGame({ ...game, moves: game.moves + 1 }), actor: 'p1' as PlayerId };
     },
-    turnSeconds: () => TURN_SECONDS,
+    turnSeconds: () => seconds,
   };
   return { engine, calls };
 }
 
-function harness(minPlayers = 3) {
-  const { engine, calls } = fakeEngine();
+function harness(minPlayers = 3, seconds: number | null = TURN_SECONDS) {
+  const { engine, calls } = fakeEngine(seconds);
   let counter = 0;
   const env: RoomEnv = {
     engine,
@@ -360,6 +363,45 @@ describe('turn timer', () => {
     h.env.now += TURN_SECONDS * 1000;
     expect(h.expire()).toEqual([]);
     expect(h.calls.autoAct).toBe(0);
+  });
+});
+
+describe('offline player with the timer off', () => {
+  function untimed() {
+    const h = harness(3, null);
+    const ids = ['Ann', 'Bob', 'Cy'].map((name, i) => h.join(`c${i + 1}`, name));
+    h.send('c1', { type: 'start' });
+    return { h, ids };
+  }
+
+  it('has no deadline while everyone is online', () => {
+    const { h } = untimed();
+    expect(h.room.turnDeadline).toBeNull();
+  });
+
+  it('gives the awaited player a grace period, then plays for them', () => {
+    const { h } = untimed();
+    h.drop('c1');
+    expect(h.room.turnDeadline).toBe(h.env.now + OFFLINE_GRACE_MS);
+    const game = h.to('c2').find((m) => m.type === 'game');
+    expect(game?.type === 'game' && game.turnDeadline).toBe(h.env.now + OFFLINE_GRACE_MS);
+
+    h.env.now += OFFLINE_GRACE_MS;
+    h.expire();
+    expect(h.calls.autoAct).toBe(1);
+  });
+
+  it('clears the grace deadline when the player comes back', () => {
+    const { h, ids } = untimed();
+    h.drop('c1');
+    h.join('c9', 'Ann', ids[0]!.token);
+    expect(h.room.turnDeadline).toBeNull();
+  });
+
+  it('ignores a player who is not being waited on', () => {
+    const { h } = untimed();
+    h.drop('c3');
+    expect(h.room.turnDeadline).toBeNull();
   });
 });
 

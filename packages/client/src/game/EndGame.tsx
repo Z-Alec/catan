@@ -1,6 +1,36 @@
-import type { GameView, PlayerId, PublicPlayer, Stats } from '@hexlands/engine';
+import { useState } from 'react';
+import { RESOURCES, type GameView, type PlayerId, type PublicPlayer, type Stats } from '@hexlands/engine';
+import { navigate } from '../router';
+import { CardIcon } from '../ui/CardIcon';
 import { PLAYER_HEX } from '../ui/palette';
 import { bundleSize, pips } from './rules';
+
+type Tab = 'overview' | 'dice' | 'resources' | 'activity';
+const TABS: [Tab, string][] = [
+  ['overview', 'Overview'],
+  ['dice', 'Dice'],
+  ['resources', 'Resources'],
+  ['activity', 'Activity'],
+];
+
+function duration(view: GameView): string {
+  const first = view.log[0]?.at;
+  const last = view.log[view.log.length - 1]?.at;
+  if (first === undefined || last === undefined) return '0:00';
+  const seconds = Math.round((last - first) / 1000);
+  const h = Math.floor(seconds / 3600);
+  const m = Math.floor((seconds % 3600) / 60);
+  const sec = String(seconds % 60).padStart(2, '0');
+  return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${sec}` : `${m}:${sec}`;
+}
+
+function Who({ player }: { player: PublicPlayer }) {
+  return (
+    <>
+      <span className="swatch" style={{ '--player': PLAYER_HEX[player.color] }} /> {player.name}
+    </>
+  );
+}
 
 const ROLL_VALUES = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 const LONGEST_ROAD_VP = 2;
@@ -55,6 +85,73 @@ function statFor<T>(record: Record<PlayerId, T> | undefined, id: PlayerId): T | 
   return record?.[id];
 }
 
+function ResourcesTable({ players, stats }: { players: PublicPlayer[]; stats: Stats }) {
+  return (
+    <table className="score-table">
+      <thead>
+        <tr>
+          <th>Player</th>
+          {RESOURCES.map((r) => (
+            <th key={r} className="num">
+              <CardIcon card={r} size={18} />
+            </th>
+          ))}
+          <th className="num">Total</th>
+        </tr>
+      </thead>
+      <tbody>
+        {players.map((p) => {
+          const gained = stats.resourcesGained[p.id] ?? {};
+          return (
+            <tr key={p.id}>
+              <td>
+                <Who player={p} />
+              </td>
+              {RESOURCES.map((r) => (
+                <td key={r} className="num">
+                  {gained[r] ?? 0}
+                </td>
+              ))}
+              <td className="num">{bundleSize(gained)}</td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+  );
+}
+
+function ActivityTable({ players, stats }: { players: PublicPlayer[]; stats: Stats }) {
+  return (
+    <table className="score-table">
+      <thead>
+        <tr>
+          <th>Player</th>
+          <th className="num">Trades</th>
+          <th className="num">Cards stolen</th>
+          <th className="num">Dev cards bought</th>
+          <th className="num">Knights played</th>
+          <th className="num">Longest road</th>
+        </tr>
+      </thead>
+      <tbody>
+        {players.map((p) => (
+          <tr key={p.id}>
+            <td>
+              <Who player={p} />
+            </td>
+            <td className="num">{stats.tradesMade[p.id] ?? 0}</td>
+            <td className="num">{stats.resourcesStolen[p.id] ?? 0}</td>
+            <td className="num">{stats.devCardsBought[p.id] ?? 0}</td>
+            <td className="num">{p.knightsPlayed}</td>
+            <td className="num">{p.longestRoadLength}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
 export function EndGame({
   view,
   winner,
@@ -66,9 +163,19 @@ export function EndGame({
   isHost: boolean;
   onBackToLobby: () => void;
 }) {
+  const [tab, setTab] = useState<Tab>('overview');
+  const [peek, setPeek] = useState(false);
   const rows = view.players.map((p) => breakdown(view, p)).sort((a, b) => b.total - a.total);
+  const ranked = rows.map((r) => r.player);
   const champion = view.players.find((p) => p.id === winner);
   const stats = view.stats;
+  if (peek) {
+    return (
+      <button type="button" className="btn primary endgame-return" onClick={() => setPeek(false)}>
+        Show results
+      </button>
+    );
+  }
   return (
     <div className="modal-backdrop endgame-backdrop">
       <div className="modal wide endgame" role="dialog" aria-modal>
@@ -78,10 +185,26 @@ export function EndGame({
           </svg>
           <div>
             <h2>{champion?.name ?? 'Someone'} wins!</h2>
-            <p className="muted">Turn {view.turnNumber}</p>
+            <p className="muted">
+              Time {duration(view)} · {view.turnNumber} turns
+            </p>
           </div>
+          <button type="button" className="btn small endgame-peek" onClick={() => setPeek(true)}>
+            View board
+          </button>
         </header>
+        <nav className="tabs endgame-tabs" role="tablist">
+          {TABS.map(([id, label]) => (
+            <button key={id} type="button" role="tab" aria-selected={tab === id} className={`tab${tab === id ? ' on' : ''}`} disabled={!stats && id !== 'overview'} onClick={() => setTab(id)}>
+              {label}
+            </button>
+          ))}
+        </nav>
         <div className="endgame-grid">
+          {tab === 'dice' && stats && <RollChart rolls={stats.rolls} />}
+          {tab === 'resources' && stats && <ResourcesTable players={ranked} stats={stats} />}
+          {tab === 'activity' && stats && <ActivityTable players={ranked} stats={stats} />}
+          {tab === 'overview' && (
           <table className="score-table">
             <thead>
               <tr>
@@ -111,15 +234,18 @@ export function EndGame({
               })}
             </tbody>
           </table>
-          {stats && <RollChart rolls={stats.rolls} />}
+          )}
         </div>
         <footer className="modal-actions">
+          <button type="button" className="btn" onClick={() => navigate('/')}>
+            Home
+          </button>
           {isHost ? (
-            <button type="button" className="btn primary" onClick={onBackToLobby}>
-              Back to lobby
+            <button type="button" className="btn primary" onClick={onBackToLobby} title="Back to the lobby with the same players and settings">
+              Rematch
             </button>
           ) : (
-            <span className="muted">Waiting for the host to return everyone to the lobby</span>
+            <span className="muted">The host can start a rematch</span>
           )}
         </footer>
       </div>

@@ -12,9 +12,9 @@ export function ResourceCard({ card, count, dim = false }: { card: Card; count: 
   );
 }
 
-export function ResourceHand({ hand, cards }: { hand: HandCounts; cards: readonly Card[] }) {
+export function ResourceHand({ hand, cards, warn }: { hand: HandCounts; cards: readonly Card[]; warn: string | null }) {
   return (
-    <div className="res-hand">
+    <div className={`res-hand${warn ? ' over-limit' : ''}`} title={warn ?? undefined}>
       {cards.map((card) => (
         <ResourceCard key={card} card={card} count={hand[card]} />
       ))}

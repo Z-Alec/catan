@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef } from 'react';
-import type { LogEntry } from '@hexlands/engine';
+import type { LogEntry, PlayerId } from '@hexlands/engine';
 import { CardIcon } from '../ui/CardIcon';
 import { PlayerName, type People } from '../ui/people';
-import { describeEvent, type LogPart } from './describe';
+import { describeEvent, type LogLine, type LogPart } from './describe';
 import { bundleEntries } from './rules';
 
 function Part({ part, people }: { part: LogPart; people: People }) {
@@ -41,12 +41,23 @@ function Part({ part, people }: { part: LogPart; people: People }) {
   }
 }
 
-export function GameLog({ log, people }: { log: LogEntry[]; people: People }) {
+export interface Notice {
+  at: number;
+  player: PlayerId;
+  text: string;
+}
+
+type Row = LogLine & { key: string; at: number };
+
+function merge(log: LogEntry[], notices: Notice[]): Row[] {
+  const events = log.flatMap((entry, i) => describeEvent(entry.event).map((line, j): Row => ({ key: `${i}.${j}`, at: entry.at, ...line })));
+  const extra = notices.map((n, i): Row => ({ key: `n${i}`, at: n.at, tone: 'notice', parts: [{ kind: 'player', id: n.player }, { kind: 'text', text: n.text }] }));
+  return [...events, ...extra].sort((a, b) => a.at - b.at);
+}
+
+export function GameLog({ log, notices, people }: { log: LogEntry[]; notices: Notice[]; people: People }) {
   const listRef = useRef<HTMLDivElement>(null);
-  const lines = useMemo(
-    () => log.flatMap((entry, i) => describeEvent(entry.event).map((line, j) => ({ key: `${i}.${j}`, ...line }))),
-    [log],
-  );
+  const lines = useMemo(() => merge(log, notices), [log, notices]);
 
   useEffect(() => {
     const el = listRef.current;

@@ -76,6 +76,7 @@ type Outcome = Step | string;
 
 export const CHAT_HISTORY = 200;
 export const ABANDONED_AFTER_MS = 30 * 60 * 1000;
+export const OFFLINE_GRACE_MS = 60 * 1000;
 
 export function createRoom(id: RoomId, settings: Settings, now: number): Room {
   return {
@@ -100,8 +101,9 @@ export function handle(room: Room, conn: ConnId, msg: ClientMessage, env: RoomEn
 
 export function disconnect(room: Room, conn: ConnId, env: RoomEnv): Step {
   if (!room.connections.some((c) => c.conn === conn)) return { room, out: [] };
-  const next = settle({ ...room, connections: room.connections.filter((c) => c.conn !== conn) }, env.now);
-  return { room: next, out: roomOut(next) };
+  const next = withPresenceDeadline(settle({ ...room, connections: room.connections.filter((c) => c.conn !== conn) }, env.now), env);
+  const deadlineMoved = next.turnDeadline !== room.turnDeadline && next.game !== null;
+  return { room: next, out: [...roomOut(next), ...(deadlineMoved ? gameOut(next, next.game!, env) : [])] };
 }
 
 export function expireTurn(room: Room, env: RoomEnv): Step {
@@ -157,9 +159,9 @@ function join(room: Room, conn: ConnId, name: string, token: SessionToken | null
   const player = seat?.id ?? env.newPlayerId();
   const issued = seat?.token ?? env.newToken();
   const seats = seat === null || reclaimed ? room.seats : [...room.seats, seat];
-  const next = settle(
-    { ...room, seats, host: room.host ?? player, connections: [...room.connections, { conn, player }] },
-    env.now,
+  const next = withPresenceDeadline(
+    settle({ ...room, seats, host: room.host ?? player, connections: [...room.connections, { conn, player }] }, env.now),
+    env,
   );
   const host = next.host ?? player;
   const out: Outbound[] = [
@@ -167,7 +169,9 @@ function join(room: Room, conn: ConnId, name: string, token: SessionToken | null
     ...roomOut(next).filter((o) => o.to !== conn),
   ];
   if (next.game !== null) {
-    out.push({ to: conn, msg: gameMessage(next, next.game, seatedId(next, player), env) });
+    const deadlineMoved = next.turnDeadline !== room.turnDeadline;
+    const others = deadlineMoved ? gameOut(next, next.game, env).filter((o) => o.to !== conn) : [];
+    out.push({ to: conn, msg: gameMessage(next, next.game, seatedId(next, player), env) }, ...others);
   }
   return { room: next, out };
 }
@@ -265,14 +269,36 @@ function backToLobby(room: Room, player: PlayerId): Outcome {
   return { room: next, out: roomOut(next) };
 }
 
+function awaitedPlayers(game: GameState): PlayerId[] {
+  if (game.phase.kind === 'discard') return Object.keys(game.phase.pending) as PlayerId[];
+  const current = game.order[game.turnIndex];
+  return current === undefined ? [] : [current];
+}
+
+function awaitsOffline(room: Room, game: GameState): boolean {
+  const offline = new Set(room.seats.filter((s) => !s.connected).map((s) => s.id));
+  return awaitedPlayers(game).some((id) => offline.has(id));
+}
+
+function withPresenceDeadline(room: Room, env: RoomEnv): Room {
+  if (room.status !== 'playing' || room.game === null || env.engine.turnSeconds(room.game) !== null) return room;
+  const turnDeadline = awaitsOffline(room, room.game) ? (room.turnDeadline ?? env.now + OFFLINE_GRACE_MS) : null;
+  return turnDeadline === room.turnDeadline ? room : { ...room, turnDeadline };
+}
+
+function deadlineFor(room: Room, game: GameState, env: RoomEnv): number | null {
+  const seconds = env.engine.turnSeconds(game);
+  if (seconds !== null) return env.now + seconds * 1000;
+  return awaitsOffline(room, game) ? env.now + OFFLINE_GRACE_MS : null;
+}
+
 function gameChanged(room: Room, game: GameState, env: RoomEnv): Step {
   const status: RoomStatus = game.phase.kind === 'gameOver' ? 'ended' : 'playing';
-  const seconds = status === 'playing' ? env.engine.turnSeconds(game) : null;
   const next: Room = {
     ...room,
     game,
     status,
-    turnDeadline: seconds === null ? null : env.now + seconds * 1000,
+    turnDeadline: status === 'playing' ? deadlineFor(room, game, env) : null,
   };
   const statusOut = status === room.status ? [] : roomOut(next);
   return { room: next, out: [...statusOut, ...gameOut(next, game, env)] };

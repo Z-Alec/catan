@@ -103,7 +103,7 @@ export function SettingsPanel({ settings, editable, onChange }: { settings: Sett
           <Segmented value={settings.maxPlayers} options={PLAYER_COUNTS} disabled={locked} onChange={(maxPlayers) => onChange({ maxPlayers })} />
         </Row>
         <Row label="Points to win">
-          <Stepper value={settings.vpToWin} min={5} max={21} disabled={locked} onChange={(vpToWin) => onChange({ vpToWin })} />
+          <Stepper value={settings.vpToWin} min={3} max={20} disabled={locked} onChange={(vpToWin) => onChange({ vpToWin })} />
         </Row>
         <Row label="Turn timer">
           <Segmented value={settings.turnTimer} options={TIMERS} disabled={locked} onChange={(turnTimer) => onChange({ turnTimer })} />

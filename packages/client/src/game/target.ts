@@ -65,10 +65,11 @@ export function turnPrompt(view: GameView, mode: UiMode): TurnPrompt {
     case 'setup': {
       const piece = phase.step === 'settlement' ? 'settlement' : 'road';
       const ordinal = phase.round === 1 ? 'first' : 'second';
-      return mine ? yours(`Place your ${ordinal} ${piece}`) : theirs(`${active} is placing a ${piece}`);
+      const tip = phase.round === 2 && piece === 'settlement' ? ': it pays one card from each tile it touches' : '';
+      return mine ? yours(`Place your ${ordinal} ${piece}${tip}`) : theirs(`${active} is placing a ${piece}`);
     }
     case 'preRoll':
-      return mine ? yours('Roll the dice') : theirs(`Waiting for ${active} to roll`);
+      return mine ? yours('Roll the dice (Space)') : theirs(`Waiting for ${active} to roll`);
     case 'discard': {
       const owed = view.you ? phase.pending[view.you] : undefined;
       return owed ? yours(`Discard ${owed} cards`) : theirs('Waiting for players to discard');
