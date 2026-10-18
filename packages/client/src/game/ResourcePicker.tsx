@@ -1,23 +1,25 @@
-import { RESOURCES, type CardBundle, type Resource } from '@hexlands/engine';
+import { RESOURCES, type Card, type CardBundle } from '@hexlands/engine';
 import { CardIcon } from '../ui/CardIcon';
 import { CARD_COLOR, CARD_LABEL } from '../ui/palette';
 
 export function CounterRow({
   value,
+  cards = RESOURCES,
   max,
   step = 1,
   onChange,
   note,
 }: {
   value: CardBundle;
-  max?: Partial<Record<Resource, number>>;
-  step?: Partial<Record<Resource, number>> | number;
-  onChange: (card: Resource, delta: number) => void;
-  note?: (card: Resource) => string | null;
+  cards?: readonly Card[];
+  max?: Partial<Record<Card, number>>;
+  step?: Partial<Record<Card, number>> | number;
+  onChange: (card: Card, delta: number) => void;
+  note?: (card: Card) => string | null;
 }) {
   return (
     <div className="counter-row">
-      {RESOURCES.map((card) => {
+      {cards.map((card) => {
         const n = value[card] ?? 0;
         const inc = typeof step === 'number' ? step : step[card] ?? 1;
         const limit = max?.[card];
@@ -40,10 +42,18 @@ export function CounterRow({
   );
 }
 
-export function ResourceChoice({ onPick, disabled }: { onPick: (card: Resource) => void; disabled?: (card: Resource) => boolean }) {
+export function ResourceChoice({
+  cards = RESOURCES,
+  onPick,
+  disabled,
+}: {
+  cards?: readonly Card[];
+  onPick: (card: Card) => void;
+  disabled?: (card: Card) => boolean;
+}) {
   return (
     <div className="choice-row">
-      {RESOURCES.map((card) => (
+      {cards.map((card) => (
         <button
           key={card}
           type="button"

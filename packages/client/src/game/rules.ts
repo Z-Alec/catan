@@ -1,6 +1,7 @@
-import { CARDS, type Card, type CardBundle, type GameView, type Hand, type PlayerId, type PublicPlayer } from '@hexlands/engine';
+import { addressees, CARDS, RESOURCES, type Card, type CardBundle, type GameView, type Hand, type PlayerId, type PublicPlayer } from '@hexlands/engine';
 
-export type BuildPiece = 'road' | 'settlement' | 'city';
+export type BuildPiece = 'road' | 'settlement' | 'city' | 'wall' | 'knight';
+
 export function canAfford(hand: Hand | null, cost: CardBundle): boolean {
   if (!hand) return false;
   return CARDS.every((card) => hand[card] >= (cost[card] ?? 0));
@@ -35,6 +36,26 @@ export function me(view: GameView): PublicPlayer | undefined {
 
 export function isMyTurn(view: GameView): boolean {
   return view.you !== null && currentPlayerId(view) === view.you;
+}
+
+export function amAddressee(view: GameView): boolean {
+  return view.you !== null && addressees(view).includes(view.you);
+}
+
+export function isCk(view: GameView): boolean {
+  return view.ck !== null;
+}
+
+export function cardsInPlay(view: GameView): readonly Card[] {
+  return isCk(view) ? CARDS : RESOURCES;
+}
+
+export function canBuildNow(view: GameView): boolean {
+  return amAddressee(view) && (view.phase.kind === 'main' || view.phase.kind === 'specialBuild');
+}
+
+export function inMainTurn(view: GameView): boolean {
+  return isMyTurn(view) && view.phase.kind === 'main';
 }
 
 export function playerEntries<V>(record: Partial<Record<PlayerId, V>>): [PlayerId, V][] {

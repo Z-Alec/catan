@@ -1,10 +1,9 @@
-import type { Action, Card, CardBundle, GameView, Hand, PlayerId, Resource, TradeOffer } from '@hexlands/engine';
-import { RESOURCES } from '@hexlands/engine';
+import type { Action, Card, CardBundle, GameView, Hand, PlayerId, TradeOffer } from '@hexlands/engine';
 import { CardIcon } from '../ui/CardIcon';
 import { PlayerName, type People } from '../ui/people';
 import type { TradeTab, UiEvent, UiMode } from './mode';
 import { CounterRow } from './ResourcePicker';
-import { bundleEntries, bundleSize, canAfford, currentPlayerId } from './rules';
+import { bundleEntries, bundleSize, canAfford, cardsInPlay, currentPlayerId } from './rules';
 
 type Act = (action: Action) => void;
 type Trading = Extract<UiMode, { kind: 'trading' }>;
@@ -24,16 +23,16 @@ export function Bundle({ cards }: { cards: CardBundle }) {
   );
 }
 
-const overlaps = (a: CardBundle, b: CardBundle) => RESOURCES.some((r) => (a[r] ?? 0) > 0 && (b[r] ?? 0) > 0);
+const overlaps = (a: CardBundle, b: CardBundle, cards: readonly Card[]) => cards.some((c) => (a[c] ?? 0) > 0 && (b[c] ?? 0) > 0);
 
 type TradeRates = Record<Card, number>;
 
-function bankLots(give: CardBundle, ratios: TradeRates): number | null {
+function bankLots(give: CardBundle, ratios: TradeRates, cards: readonly Card[]): number | null {
   let lots = 0;
-  for (const r of RESOURCES) {
-    const n = give[r] ?? 0;
-    if (n % ratios[r] !== 0) return null;
-    lots += n / ratios[r];
+  for (const c of cards) {
+    const n = give[c] ?? 0;
+    if (n % ratios[c] !== 0) return null;
+    lots += n / ratios[c];
   }
   return lots;
 }
@@ -55,7 +54,8 @@ export function TradeComposer({
   dispatch: (e: UiEvent) => void;
   onAct: Act;
 }) {
-  const change = (side: 'give' | 'want') => (card: Resource, delta: number) => dispatch({ type: 'adjustTrade', side, card, delta });
+  const cards = cardsInPlay(view);
+  const change = (side: 'give' | 'want') => (card: Card, delta: number) => dispatch({ type: 'adjustTrade', side, card, delta });
   const original = mode.counterOf === null ? undefined : view.trades.find((t) => t.id === mode.counterOf);
   const giveSize = bundleSize(mode.give);
   const wantSize = bundleSize(mode.want);
@@ -65,10 +65,10 @@ export function TradeComposer({
     </button>
   );
 
-  const lots = bankLots(mode.give, ratios);
-  const bankValid = lots !== null && lots > 0 && lots === wantSize && !overlaps(mode.give, mode.want);
-  const playerValid = giveSize > 0 && wantSize > 0 && !overlaps(mode.give, mode.want);
-  const bankMax: Partial<Record<Resource, number>> | undefined = view.bank ?? undefined;
+  const lots = bankLots(mode.give, ratios, cards);
+  const bankValid = lots !== null && lots > 0 && lots === wantSize && !overlaps(mode.give, mode.want, cards);
+  const playerValid = giveSize > 0 && wantSize > 0 && !overlaps(mode.give, mode.want, cards);
+  const bankMax: Partial<Record<Card, number>> | undefined = view.bank ?? undefined;
 
   const send = () => {
     if (mode.tab === 'bank') {
@@ -86,7 +86,7 @@ export function TradeComposer({
   };
 
   return (
-    <section className="trade-composer">
+    <section className={`trade-composer${cards.length > 5 ? ' wide' : ''}`}>
       <header>
         <div className="tabs">
           {tab('players', original ? 'Counter offer' : 'Players', mode.counterOf === null || mode.tab === 'players')}
@@ -100,6 +100,7 @@ export function TradeComposer({
         <span className="trade-label">You give</span>
         <CounterRow
           value={mode.give}
+          cards={cards}
           max={hand}
           step={mode.tab === 'bank' ? ratios : 1}
           onChange={change('give')}
@@ -108,13 +109,13 @@ export function TradeComposer({
       </div>
       <div className="trade-side">
         <span className="trade-label">You get</span>
-        <CounterRow value={mode.want} max={mode.tab === 'bank' ? bankMax : undefined} onChange={change('want')} />
+        <CounterRow value={mode.want} cards={cards} max={mode.tab === 'bank' ? bankMax : undefined} onChange={change('want')} />
       </div>
       <footer>
         <span className="muted">
           {mode.tab === 'bank'
             ? lots === null
-              ? 'Give resources in full sets of the ratio'
+              ? 'Give cards in full sets of the ratio'
               : `${lots} set${lots === 1 ? '' : 's'} for ${wantSize} card${wantSize === 1 ? '' : 's'}`
             : original
               ? 'Your counter goes back to the offerer'

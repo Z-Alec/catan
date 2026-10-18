@@ -29,6 +29,20 @@ function cueFor(event: GameEvent, you: PlayerId | null, view: GameView): Cue | n
     case 'longestRoad':
     case 'largestArmy':
       return event.player === null ? null : 'achievement';
+    case 'knight':
+    case 'improved':
+      return 'build';
+    case 'metropolis':
+    case 'vpCardRevealed':
+      return 'achievement';
+    case 'barbarianAttack':
+      return event.won ? 'achievement' : 'alert';
+    case 'progressPlayed':
+    case 'progressDrawn':
+    case 'aqueduct':
+      return 'card';
+    case 'cityLost':
+      return event.player === you ? 'alert' : null;
     case 'gameOver':
       return 'victory';
     default:

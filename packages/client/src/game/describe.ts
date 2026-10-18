@@ -1,3 +1,4 @@
+import { PROGRESS_LABEL } from './ck/progressCards';
 import { playerEntries } from './rules';
 import type { Card, CardBundle, DevCard, DiceRoll, GameEvent, KnightDeed, PlayerId, ProgressCard } from '@hexlands/engine';
 
@@ -25,7 +26,7 @@ const line = (...parts: LogPart[]): LogLine => ({ tone: 'normal', parts });
 const toned = (tone: LogLine['tone'], ...parts: LogPart[]): LogLine => ({ tone, parts });
 
 function progressLabel(card: ProgressCard): string {
-  return card.replace(/([A-Z])/g, ' $1').replace(/^./, (c) => c.toUpperCase());
+  return PROGRESS_LABEL[card];
 }
 
 function playerList(ids: readonly PlayerId[]): LogPart[] {
@@ -41,7 +42,9 @@ const KNIGHT_DEED: Record<Exclude<KnightDeed, 'displaced'>, string> = {
   removed: ' removed a knight',
 };
 
-function barbarianAttackLines(event: Extract<GameEvent, { type: 'barbarianAttack' }>): LogLine[] {
+export type BarbarianOutcome = Extract<GameEvent, { type: 'barbarianAttack' }>;
+
+function barbarianAttackLines(event: BarbarianOutcome): LogLine[] {
   const clash = toned('highlight', t(`Barbarians attack with ${event.strength} against ${event.defense} knights: `), t(event.won ? 'repelled' : 'cities fall'));
   if (event.won) {
     return event.defender ? [clash, toned('highlight', p(event.defender), t(' is the defender and earns 1 point'))] : [clash];
@@ -52,9 +55,12 @@ function barbarianAttackLines(event: Extract<GameEvent, { type: 'barbarianAttack
 export function describeEvent(event: GameEvent): LogLine[] {
   switch (event.type) {
     case 'placed':
-      return [line(p(event.player), t(` built a ${event.piece}`))];
-    case 'rolled':
-      return [toned('roll', p(event.player), t(' rolled '), { kind: 'dice', roll: event.roll })];
+      return [line(p(event.player), t(event.piece === 'wall' ? ' built a city wall' : ` built a ${event.piece}`))];
+    case 'rolled': {
+      const face = event.roll.event;
+      const die = face === null ? [] : [t(face === 'barbarian' ? ', the ship sails' : `, ${face} gate`)];
+      return [toned('roll', p(event.player), t(' rolled '), { kind: 'dice', roll: event.roll }, ...die)];
+    }
     case 'produced':
       return playerEntries(event.gains).map(([id, gained]) => line(p(id), t(' got '), cards(gained)));
     case 'bankShort':

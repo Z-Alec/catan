@@ -455,6 +455,18 @@ describe('progress cards', () => {
     expect(Object.keys((s.phase as { pending: object }).pending)).toEqual([b]);
   });
 
+  it('engineer builds a wall for free, brick or no brick', () => {
+    const { state, a } = threeSeats(29);
+    const [city, other] = farApart();
+    seatOf(state, a).cities = [city!];
+    seatOf(state, a).hand = handWith({});
+    seatOf(state, a).ck!.progressCards = ['engineer'];
+    expect(refuse(state, a, { type: 'playProgress', play: { card: 'engineer', city: other! } })).toMatch(/cannot build a wall/);
+    const s = act(state, a, { type: 'playProgress', play: { card: 'engineer', city: city! } });
+    expect(seatOf(s, a).ck!.walls).toEqual([city]);
+    expect(seatOf(s, a).hand).toEqual(handWith({}));
+  });
+
   it('go back under their deck after being played', () => {
     const { state, a } = threeSeats(27);
     seatOf(state, a).ck!.progressCards = ['warlord'];

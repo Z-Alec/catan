@@ -6,5 +6,6 @@ declare module 'react' {
     '--card'?: string;
     '--pct'?: string;
     '--me'?: string;
+    '--track'?: string;
   }
 }

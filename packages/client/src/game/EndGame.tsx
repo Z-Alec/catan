@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { INCOME_SOURCES, RESOURCES, type GameView, type IncomeSource, type PlayerId, type PublicPlayer, type Stats } from '@hexlands/engine';
+import { INCOME_SOURCES, TRACKS, type GameView, type IncomeSource, type PlayerId, type PublicPlayer, type Stats } from '@hexlands/engine';
 import { navigate } from '../router';
 import { CardIcon } from '../ui/CardIcon';
 import { PLAYER_HEX } from '../ui/palette';
-import { bundleSize, pips } from './rules';
+import { TRACK_LABEL } from './ck/progressCards';
+import { bundleSize, cardsInPlay, pips } from './rules';
 
 type Tab = 'overview' | 'dice' | 'resources' | 'income' | 'activity';
 const TABS: [Tab, string][] = [
@@ -43,11 +44,25 @@ function Who({ player }: { player: PublicPlayer }) {
 const ROLL_VALUES = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 const LONGEST_ROAD_VP = 2;
 const LARGEST_ARMY_VP = 2;
+const METROPOLIS_VP = 2;
+const MERCHANT_VP = 1;
 
 interface Breakdown {
   player: PublicPlayer;
   total: number;
   parts: { label: string; vp: number }[];
+}
+
+function ckParts(view: GameView, player: PublicPlayer): { label: string; vp: number }[] {
+  const ck = player.ck;
+  if (!ck || !view.ck) return [{ label: 'Largest Army', vp: view.largestArmy === player.id ? LARGEST_ARMY_VP : 0 }];
+  const metropolises = TRACKS.filter((t) => view.ck?.metropolises[t]?.owner === player.id);
+  return [
+    ...metropolises.map((t) => ({ label: `${TRACK_LABEL[t]} metropolis`, vp: METROPOLIS_VP })),
+    { label: 'Defender', vp: ck.defenderPoints },
+    ...ck.vpCards.map((card) => ({ label: card === 'printer' ? 'Printer' : 'Constitution', vp: 1 })),
+    { label: 'Merchant', vp: view.ck.merchant?.owner === player.id ? MERCHANT_VP : 0 },
+  ];
 }
 
 function breakdown(view: GameView, player: PublicPlayer): Breakdown {
@@ -56,10 +71,10 @@ function breakdown(view: GameView, player: PublicPlayer): Breakdown {
     { label: 'Settlements', vp: player.settlements.length },
     { label: 'Cities', vp: player.cities.length * 2 },
     { label: 'Longest Road', vp: view.longestRoad === player.id ? LONGEST_ROAD_VP : 0 },
-    { label: 'Largest Army', vp: view.largestArmy === player.id ? LARGEST_ARMY_VP : 0 },
+    ...ckParts(view, player),
   ];
   const known = parts.reduce((s, p) => s + p.vp, 0);
-  parts.push({ label: 'VP cards', vp: Math.max(0, total - known) });
+  if (!view.ck) parts.push({ label: 'VP cards', vp: Math.max(0, total - known) });
   return { player, total, parts: parts.filter((p) => p.vp > 0) };
 }
 
@@ -93,13 +108,14 @@ function statFor<T>(record: Record<PlayerId, T> | undefined, id: PlayerId): T | 
   return record?.[id];
 }
 
-function ResourcesTable({ players, stats }: { players: PublicPlayer[]; stats: Stats }) {
+function ResourcesTable({ view, players, stats }: { view: GameView; players: PublicPlayer[]; stats: Stats }) {
+  const cards = cardsInPlay(view);
   return (
     <table className="score-table">
       <thead>
         <tr>
           <th>Player</th>
-          {RESOURCES.map((r) => (
+          {cards.map((r) => (
             <th key={r} className="num">
               <CardIcon card={r} size={18} />
             </th>
@@ -115,7 +131,7 @@ function ResourcesTable({ players, stats }: { players: PublicPlayer[]; stats: St
               <td>
                 <Who player={p} />
               </td>
-              {RESOURCES.map((r) => (
+              {cards.map((r) => (
                 <td key={r} className="num">
                   {gained[r] ?? 0}
                 </td>
@@ -165,7 +181,8 @@ function IncomeTable({ players, stats }: { players: PublicPlayer[]; stats: Stats
   );
 }
 
-function ActivityTable({ players, stats }: { players: PublicPlayer[]; stats: Stats }) {
+function ActivityTable({ view, players, stats }: { view: GameView; players: PublicPlayer[]; stats: Stats }) {
+  const ck = view.ck !== null;
   return (
     <table className="score-table">
       <thead>
@@ -173,9 +190,10 @@ function ActivityTable({ players, stats }: { players: PublicPlayer[]; stats: Sta
           <th>Player</th>
           <th className="num">Trades</th>
           <th className="num">Cards stolen</th>
-          <th className="num">Dev cards bought</th>
-          <th className="num">Cards played</th>
-          <th className="num">Knights played</th>
+          {!ck && <th className="num">Dev cards bought</th>}
+          <th className="num">{ck ? 'Progress cards played' : 'Cards played'}</th>
+          <th className="num">{ck ? 'Knights on board' : 'Knights played'}</th>
+          {ck && <th className="num">City walls</th>}
           <th className="num">Longest road</th>
         </tr>
       </thead>
@@ -187,9 +205,10 @@ function ActivityTable({ players, stats }: { players: PublicPlayer[]; stats: Sta
             </td>
             <td className="num">{stats.tradesMade[p.id] ?? 0}</td>
             <td className="num">{stats.income[p.id]?.steal ?? 0}</td>
-            <td className="num">{stats.devCardsBought[p.id] ?? 0}</td>
+            {!ck && <td className="num">{stats.devCardsBought[p.id] ?? 0}</td>}
             <td className="num">{stats.devCardsPlayed[p.id] ?? 0}</td>
-            <td className="num">{p.knightsPlayed}</td>
+            <td className="num">{ck ? p.ck?.knights.length ?? 0 : p.knightsPlayed}</td>
+            {ck && <td className="num">{p.ck?.walls.length ?? 0}</td>}
             <td className="num">{p.longestRoadLength}</td>
           </tr>
         ))}
@@ -248,9 +267,9 @@ export function EndGame({
         </nav>
         <div className="endgame-grid">
           {tab === 'dice' && stats && <RollChart rolls={stats.rolls} />}
-          {tab === 'resources' && stats && <ResourcesTable players={ranked} stats={stats} />}
+          {tab === 'resources' && stats && <ResourcesTable view={view} players={ranked} stats={stats} />}
           {tab === 'income' && stats && <IncomeTable players={ranked} stats={stats} />}
-          {tab === 'activity' && stats && <ActivityTable players={ranked} stats={stats} />}
+          {tab === 'activity' && stats && <ActivityTable view={view} players={ranked} stats={stats} />}
           {tab === 'overview' && (
           <table className="score-table">
             <thead>

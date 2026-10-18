@@ -3,20 +3,26 @@ import {
   hexCenter,
   hexCorner,
   topology,
-  type Action,
+  TRACKS,
   type GameView,
+  type ImprovementTrack,
   type PlayerColor,
   type Point,
   type Topology,
+  type VertexId,
 } from '@hexlands/engine';
 import { PLAYER_HEX, TERRAIN_FILL } from '../../ui/palette';
-import type { BoardTarget } from '../target';
+import { knightsOnBoard, type PlacedKnight } from '../ck/boardQueries';
+import type { BoardIntent, BoardTarget, VertexGhost } from '../target';
+import { Knight, Merchant, Metropolis, PickRing, Wall } from './CkPieces';
 import { City, NumberToken, PortMarker, Road, Robber, Settlement } from './Pieces';
 import { TerrainArt } from './TerrainArt';
 
 const S = 100;
 const PORT_OFFSET = 0.62;
 const MARGIN = 1.75;
+const ROBBER_OFFSET = { x: -38, y: -6 };
+const MERCHANT_OFFSET = { x: 40, y: -10 };
 
 const scale = (p: Point): Point => ({ x: p.x * S, y: p.y * S });
 
@@ -49,30 +55,46 @@ function portPlacement(topo: Topology, edge: number) {
   return { at, anchors: [pa, pb] as [Point, Point] };
 }
 
+type Building = { color: PlayerColor; kind: 'settlement' | 'city' | 'metropolis'; track: ImprovementTrack | null; walled: boolean };
+
 interface Owners {
-  vertex: Map<number, { color: PlayerColor; city: boolean }>;
+  vertex: Map<number, Building>;
   edge: Map<number, PlayerColor>;
+  knights: PlacedKnight[];
+  knightColor: Map<VertexId, PlayerColor>;
 }
 
 function owners(view: GameView): Owners {
   const vertex: Owners['vertex'] = new Map();
   const edge: Owners['edge'] = new Map();
+  const metropolisTrack = new Map<VertexId, ImprovementTrack>();
+  for (const t of TRACKS) {
+    const m = view.ck?.metropolises[t];
+    if (m) metropolisTrack.set(m.vertex, t);
+  }
+  const colorOf = new Map(view.players.map((p) => [p.id, p.color]));
   for (const p of view.players) {
-    p.settlements.forEach((v) => vertex.set(v, { color: p.color, city: false }));
-    p.cities.forEach((v) => vertex.set(v, { color: p.color, city: true }));
+    const walls = new Set(p.ck?.walls ?? []);
+    p.settlements.forEach((v) => vertex.set(v, { color: p.color, kind: 'settlement', track: null, walled: false }));
+    p.cities.forEach((v) => {
+      const track = metropolisTrack.get(v) ?? null;
+      vertex.set(v, { color: p.color, kind: track ? 'metropolis' : 'city', track, walled: walls.has(v) });
+    });
     p.roads.forEach((e) => edge.set(e, p.color));
   }
-  return { vertex, edge };
+  const knights = knightsOnBoard(view);
+  const knightColor = new Map(knights.map((k) => [k.vertex, colorOf.get(k.owner) ?? 'white']));
+  return { vertex, edge, knights, knightColor };
 }
 
 export interface BoardProps {
   view: GameView;
   target: BoardTarget;
   myColor: PlayerColor | null;
-  onAct: (action: Action) => void;
+  onIntent: (intent: BoardIntent) => void;
 }
 
-export function Board({ view, target, myColor, onAct }: BoardProps) {
+export function Board({ view, target, myColor, onIntent }: BoardProps) {
   const topo = topology(view.board.layout);
   const own = useMemo(() => owners(view), [view]);
   const [hover, setHover] = useState<number | null>(null);
@@ -81,6 +103,10 @@ export function Board({ view, target, myColor, onAct }: BoardProps) {
   const centers = useMemo(() => new Map(view.board.tiles.map((t) => [t.id as number, scale(hexCenter(t))])), [view.board.tiles]);
   const centerOf = (id: number): Point => centers.get(id) ?? { x: 0, y: 0 };
   const robberTile = view.board.tiles.find((t) => t.id === view.robber);
+  const merchant = view.ck?.merchant ?? null;
+  const merchantColor = merchant ? view.players.find((p) => p.id === merchant.owner)?.color ?? 'white' : null;
+  const colorOf = new Map(view.players.map((p) => [p.id, p.color]));
+  const layerProps = { topo, centerOf, target, hover, setHover, ghost, own, onIntent };
 
   return (
     <svg className="board" viewBox={viewBox(topo)} preserveAspectRatio="xMidYMid meet" onMouseLeave={() => setHover(null)}>
@@ -127,44 +153,79 @@ export function Board({ view, target, myColor, onAct }: BoardProps) {
         <Robber
           at={(() => {
             const c = centerOf(robberTile.id);
-            return robberTile.token === null ? c : { x: c.x - 38, y: c.y - 6 };
+            return robberTile.token === null ? c : { x: c.x + ROBBER_OFFSET.x, y: c.y + ROBBER_OFFSET.y };
           })()}
         />
       )}
 
-      {target.kind === 'tile' && (
-        <TargetLayer topo={topo} centerOf={centerOf} target={target} hover={hover} setHover={setHover} ghost={ghost} onAct={onAct} />
+      {merchant && merchantColor && (
+        <Merchant at={{ x: centerOf(merchant.tile).x + MERCHANT_OFFSET.x, y: centerOf(merchant.tile).y + MERCHANT_OFFSET.y }} fill={PLAYER_HEX[merchantColor]} />
       )}
+
+      {target.kind === 'tile' && <TargetLayer {...layerProps} />}
 
       {[...own.edge].map(([e, color]) => {
         const [a, b] = topo.edgeVertices[e]!;
         return <Road key={e} from={scale(topo.vertexPositions[a]!)} to={scale(topo.vertexPositions[b]!)} fill={PLAYER_HEX[color]} />;
       })}
 
-      {[...own.vertex].map(([v, { color, city }]) => {
+      {[...own.vertex].map(([v, b]) => (b.walled ? <Wall key={`wall-${v}`} at={scale(topo.vertexPositions[v]!)} /> : null))}
+
+      {[...own.vertex].map(([v, b]) => {
         const at = scale(topo.vertexPositions[v]!);
-        return city ? <City key={v} at={at} fill={PLAYER_HEX[color]} /> : <Settlement key={v} at={at} fill={PLAYER_HEX[color]} />;
+        const fill = PLAYER_HEX[b.color];
+        if (b.kind === 'metropolis') return <Metropolis key={v} at={at} fill={fill} track={b.track} />;
+        return b.kind === 'city' ? <City key={v} at={at} fill={fill} /> : <Settlement key={v} at={at} fill={fill} />;
       })}
 
-      {target.kind !== 'tile' && (
-        <TargetLayer topo={topo} centerOf={centerOf} target={target} hover={hover} setHover={setHover} ghost={ghost} onAct={onAct} />
-      )}
+      {own.knights.map((k) => (
+        <Knight key={`knight-${k.vertex}`} at={scale(topo.vertexPositions[k.vertex]!)} fill={PLAYER_HEX[colorOf.get(k.owner) ?? 'white']} level={k.level} active={k.active} />
+      ))}
+
+      {target.kind !== 'tile' && <TargetLayer {...layerProps} />}
     </svg>
   );
 }
 
 const EDGE_MARK_INSET = 0.3;
 
-function EdgeMark({ from, to }: { from: Point; to: Point }) {
+function EdgeMark({ from, to, pick }: { from: Point; to: Point; pick: boolean }) {
   const lerp = (t: number) => ({ x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t });
   const a = lerp(EDGE_MARK_INSET);
   const b = lerp(1 - EDGE_MARK_INSET);
   return (
     <g className="target-edge-mark">
-      <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="#1f1a14" strokeWidth={12} strokeLinecap="round" />
-      <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="#ffffff" strokeWidth={7} strokeLinecap="round" />
+      <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="#1f1a14" strokeWidth={pick ? 18 : 12} strokeLinecap="round" />
+      <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={pick ? '#f2b33d' : '#ffffff'} strokeWidth={pick ? 12 : 7} strokeLinecap="round" />
     </g>
   );
+}
+
+function VertexGhostPiece({ ghost, at, fill, own, id }: { ghost: VertexGhost; at: Point; fill: string; own: Owners; id: VertexId }) {
+  switch (ghost) {
+    case 'settlement':
+      return <Settlement at={at} fill={fill} ghost />;
+    case 'city':
+      return <City at={at} fill={fill} ghost />;
+    case 'metropolis':
+      return <Metropolis at={at} fill={fill} track={null} ghost />;
+    case 'wall':
+      return (
+        <g opacity={0.8}>
+          <Wall at={at} />
+        </g>
+      );
+    case 'knight': {
+      const existing = own.knights.find((k) => k.vertex === id);
+      return <Knight at={at} fill={fill} level={existing?.level ?? 1} active={existing?.active ?? false} ghost />;
+    }
+    case 'pick':
+      return <PickRing at={at} selected />;
+    default: {
+      const _exhaustive: never = ghost;
+      return _exhaustive;
+    }
+  }
 }
 
 function TargetLayer({
@@ -174,7 +235,8 @@ function TargetLayer({
   hover,
   setHover,
   ghost,
-  onAct,
+  own,
+  onIntent,
 }: {
   topo: Topology;
   centerOf: (id: number) => Point;
@@ -182,7 +244,8 @@ function TargetLayer({
   hover: number | null;
   setHover: (id: number | null) => void;
   ghost: string;
-  onAct: (action: Action) => void;
+  own: Owners;
+  onIntent: (intent: BoardIntent) => void;
 }) {
   switch (target.kind) {
     case 'none':
@@ -190,13 +253,16 @@ function TargetLayer({
     case 'tile':
       return (
         <g className="targets">
+          {target.selected.map((id) => (
+            <polygon key={`sel-${id}`} className="target-tile selected" points={hexPoints(centerOf(id), 0.92)} pointerEvents="none" />
+          ))}
           {target.ids.map((id) => (
             <polygon
               key={id}
               className="target-tile"
               points={hexPoints(centerOf(id), 0.92)}
               onMouseEnter={() => setHover(id)}
-              onClick={() => onAct(target.act(id))}
+              onClick={() => onIntent(target.pick(id))}
             />
           ))}
         </g>
@@ -209,12 +275,8 @@ function TargetLayer({
             const from = scale(topo.vertexPositions[a]!);
             const to = scale(topo.vertexPositions[b]!);
             return (
-              <g key={id} onMouseEnter={() => setHover(id)} onClick={() => onAct(target.act(id))} className="target-edge">
-                {hover === id ? (
-                  <Road from={from} to={to} fill={ghost} ghost />
-                ) : (
-                  <EdgeMark from={from} to={to} />
-                )}
+              <g key={id} onMouseEnter={() => setHover(id)} onClick={() => onIntent(target.pick(id))} className="target-edge">
+                {hover === id && target.style === 'build' ? <Road from={from} to={to} fill={ghost} ghost /> : <EdgeMark from={from} to={to} pick={target.style === 'pick'} />}
                 <line x1={from.x} y1={from.y} x2={to.x} y2={to.y} className="target-hit" />
               </g>
             );
@@ -224,20 +286,21 @@ function TargetLayer({
     case 'vertex':
       return (
         <g className="targets">
+          {target.selected.map((id) => (
+            <PickRing key={`sel-${id}`} at={scale(topo.vertexPositions[id]!)} selected />
+          ))}
           {target.ids.map((id) => {
             const at = scale(topo.vertexPositions[id]!);
             return (
-              <g key={id} onMouseEnter={() => setHover(id)} onClick={() => onAct(target.act(id))} className="target-vertex">
+              <g key={id} onMouseEnter={() => setHover(id)} onClick={() => onIntent(target.pick(id))} className="target-vertex">
                 {hover === id ? (
-                  target.piece === 'city' ? (
-                    <City at={at} fill={ghost} ghost />
-                  ) : (
-                    <Settlement at={at} fill={ghost} ghost />
-                  )
+                  <VertexGhostPiece ghost={target.ghost} at={at} fill={ghost} own={own} id={id} />
+                ) : target.ghost === 'pick' ? (
+                  <PickRing at={at} selected={false} />
                 ) : (
                   <circle cx={at.x} cy={at.y} r={9} className="target-vertex-mark" />
                 )}
-                <circle cx={at.x} cy={at.y} r={20} className="target-hit" />
+                <circle cx={at.x} cy={at.y} r={22} className="target-hit" />
               </g>
             );
           })}

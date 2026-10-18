@@ -3,7 +3,7 @@ import type { CardBundle } from '@hexlands/engine';
 import { CardIcon } from '../ui/CardIcon';
 import { bundleEntries } from './rules';
 
-export type ActionIcon = 'dice' | 'road' | 'settlement' | 'city' | 'devCard' | 'trade' | 'endTurn';
+export type ActionIcon = 'dice' | 'road' | 'settlement' | 'city' | 'devCard' | 'trade' | 'endTurn' | 'wall' | 'knight' | 'pass';
 
 export interface ActionButton {
   id: string;
@@ -38,6 +38,22 @@ function Icon({ icon }: { icon: ActionIcon }) {
       return <path d="M5 19V10l7-6 7 6v9z" fill="var(--me)" stroke={INK} strokeWidth={1.5} strokeLinejoin="round" />;
     case 'city':
       return <path d="M3 20V10l5-5 5 5v1h8v9z" fill="var(--me)" stroke={INK} strokeWidth={1.5} strokeLinejoin="round" />;
+    case 'wall':
+      return (
+        <g>
+          <circle cx={12} cy={13} r={8.5} fill="none" stroke="#6f6450" strokeWidth={3.6} />
+          <circle cx={12} cy={13} r={8.5} fill="none" stroke="#c9bd9f" strokeWidth={2} strokeDasharray="3.5 2" />
+          <path d="M8 16v-4l4-3.5 4 3.5v4z" fill="var(--me)" stroke={INK} strokeWidth={1.2} strokeLinejoin="round" />
+        </g>
+      );
+    case 'knight':
+      return (
+        <g>
+          <path d="M12 3l8 3v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z" fill="var(--me)" stroke={INK} strokeWidth={1.5} strokeLinejoin="round" />
+          <path d="M9 6c0-2 1.3-3 3-3s3 1 3 3v2H9z" fill="#fff8e8" opacity={0.9} />
+          <rect x={10.8} y={10} width={2.4} height={7} rx={1} fill="#fff8e8" />
+        </g>
+      );
     case 'devCard':
       return (
         <g>
@@ -57,6 +73,13 @@ function Icon({ icon }: { icon: ActionIcon }) {
           <path d="M5 12h12M13 7l5 5-5 5" />
         </g>
       );
+    case 'pass':
+      return (
+        <g fill="none" stroke={INK} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+          <path d="M4 7l5 5-5 5M11 7l5 5-5 5" />
+          <path d="M19 6v12" />
+        </g>
+      );
     default: {
       const _exhaustive: never = icon;
       return _exhaustive;
@@ -64,7 +87,7 @@ function Icon({ icon }: { icon: ActionIcon }) {
   }
 }
 
-function Cost({ cost }: { cost: CardBundle }) {
+export function Cost({ cost }: { cost: CardBundle }) {
   return (
     <span className="cost">
       {bundleEntries(cost).flatMap(([card, n]) =>

@@ -1,8 +1,10 @@
 import { useEffect, useRef, type ReactNode } from 'react';
-import type { PublicPlayer } from '@hexlands/engine';
+import { TRACKS, type PublicCkPlayer, type PublicPlayer } from '@hexlands/engine';
 import { PLAYER_HEX } from '../ui/palette';
 import { useNow } from '../ui/hooks';
 import { play } from '../ui/sound';
+import { activeKnightStrength } from './ck/boardQueries';
+import { TRACK_COLOR, TRACK_LABEL } from './ck/progressCards';
 
 export interface PlayerPanelProps {
   player: PublicPlayer;
@@ -11,6 +13,7 @@ export interface PlayerPanelProps {
   connected: boolean;
   longestRoad: boolean;
   largestArmy: boolean;
+  metropolises: readonly ('trade' | 'politics' | 'science')[];
   extra?: ReactNode;
 }
 
@@ -53,28 +56,45 @@ const DevIcon = () => (
     <path d="M7 4l1 2 2 .3-1.5 1.4.4 2.1L7 8.8l-1.9 1 .4-2.1L4 6.3 6 6z" fill="#f5d36b" />
   </svg>
 );
-const KnightIcon = () => (
+const ProgressIcon = () => (
   <svg width={14} height={14} viewBox="0 0 14 14">
-    <path d="M7 1l5 2v4c0 3-2.2 5-5 6-2.8-1-5-3-5-6V3z" fill="#b8c0cc" stroke="#2b2118" />
+    <rect x={3} y={1} width={8} height={12} rx={1.3} fill="#4caf64" stroke="#2b2118" />
+    <path d="M5 5h4M5 7.5h4M5 10h2.5" stroke="#f8f2e2" strokeWidth={1.1} />
+  </svg>
+);
+const KnightIcon = ({ fill = '#b8c0cc' }: { fill?: string }) => (
+  <svg width={14} height={14} viewBox="0 0 14 14">
+    <path d="M7 1l5 2v4c0 3-2.2 5-5 6-2.8-1-5-3-5-6V3z" fill={fill} stroke="#2b2118" />
     <path d="M7 3.5v7" stroke="#2b2118" />
   </svg>
 );
+const WallIcon = () => (
+  <svg width={14} height={14} viewBox="0 0 14 14">
+    <circle cx={7} cy={7} r={5} fill="none" stroke="#b9ad94" strokeWidth={2.4} strokeDasharray="3 1.5" />
+  </svg>
+);
 
-export function PlayerPanel({
-  player,
-  active,
-  isYou,
-  connected,
-  longestRoad,
-  largestArmy,
-  extra,
-}: PlayerPanelProps) {
-  const vp = player.vp ?? player.publicVp;
+function Tracks({ ck }: { ck: PublicCkPlayer }) {
   return (
-    <article
-      className={`player-panel${active ? ' active' : ''}${connected ? '' : ' offline'}`}
-      style={{ '--player': PLAYER_HEX[player.color] }}
-    >
+    <div className="mini-tracks" aria-label="City improvements">
+      {TRACKS.map((t) => (
+        <span key={t} className="mini-track" title={`${TRACK_LABEL[t]} level ${ck.improvements[t]}`} style={{ '--track': TRACK_COLOR[t] }}>
+          <span className="mini-track-pips">
+            {Array.from({ length: 5 }, (_, i) => (
+              <i key={i} className={i < ck.improvements[t] ? 'on' : ''} />
+            ))}
+          </span>
+        </span>
+      ))}
+    </div>
+  );
+}
+
+export function PlayerPanel({ player, active, isYou, connected, longestRoad, largestArmy, metropolises, extra }: PlayerPanelProps) {
+  const vp = player.vp ?? player.publicVp;
+  const ck = player.ck;
+  return (
+    <article className={`player-panel${active ? ' active' : ''}${connected ? '' : ' offline'}`} style={{ '--player': PLAYER_HEX[player.color] }}>
       <header>
         <span className="swatch" />
         <span className="name">
@@ -89,8 +109,18 @@ export function PlayerPanel({
       </header>
       <div className="stats">
         <Stat label="Resource cards" value={player.cardCount} icon={<CardsIcon />} />
-        <Stat label="Development cards" value={player.devCardCount} icon={<DevIcon />} />
-        <Stat label="Knights played" value={player.knightsPlayed} icon={<KnightIcon />} />
+        {ck ? (
+          <>
+            <Stat label="Progress cards" value={ck.progressCardCount} icon={<ProgressIcon />} />
+            <Stat label="Active knight strength" value={activeKnightStrength(player)} icon={<KnightIcon fill={PLAYER_HEX[player.color]} />} />
+            <Stat label="City walls" value={ck.walls.length} icon={<WallIcon />} />
+          </>
+        ) : (
+          <>
+            <Stat label="Development cards" value={player.devCardCount} icon={<DevIcon />} />
+            <Stat label="Knights played" value={player.knightsPlayed} icon={<KnightIcon />} />
+          </>
+        )}
         <span className="stat" title="Longest road length">
           <svg width={14} height={14} viewBox="0 0 14 14">
             <path d="M2 12L12 2" stroke="#2b2118" strokeWidth={4} strokeLinecap="round" />
@@ -99,10 +129,18 @@ export function PlayerPanel({
           <b>{player.longestRoadLength}</b>
         </span>
       </div>
-      {(longestRoad || largestArmy) && (
+      {ck && <Tracks ck={ck} />}
+      {(longestRoad || largestArmy || metropolises.length > 0 || (ck && (ck.defenderPoints > 0 || ck.vpCards.length > 0))) && (
         <div className="badges">
           {longestRoad && <span className="badge">Longest Road +2</span>}
           {largestArmy && <span className="badge">Largest Army +2</span>}
+          {metropolises.map((t) => (
+            <span key={t} className="badge track" style={{ '--track': TRACK_COLOR[t] }}>
+              {TRACK_LABEL[t]} metropolis +2
+            </span>
+          ))}
+          {ck && ck.defenderPoints > 0 && <span className="badge">Defender +{ck.defenderPoints}</span>}
+          {ck && ck.vpCards.length > 0 && <span className="badge">Progress VP +{ck.vpCards.length}</span>}
         </div>
       )}
       {extra}

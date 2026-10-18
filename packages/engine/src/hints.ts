@@ -65,6 +65,12 @@ function metropolisVertices(table: Table): Set<VertexId> {
   return set;
 }
 
+export function wallSites(seat: SeatPieces): VertexId[] {
+  const ck = seat.ck;
+  if (!ck || ck.walls.length >= PIECE_LIMITS.walls) return [];
+  return seat.cities.filter((v) => !ck.walls.includes(v));
+}
+
 function buildHints(table: Table, seat: SeatPieces, occ: Occupancy, hints: PlacementHints, mainTurn: boolean): void {
   const player = seat.id;
   const canAfford = (cost: keyof typeof COSTS) => seat.hand !== null && hasCards(seat.hand, COSTS[cost]);
@@ -76,9 +82,7 @@ function buildHints(table: Table, seat: SeatPieces, occ: Occupancy, hints: Place
 
   const ck = seat.ck;
   if (!ck) return;
-  if (ck.walls.length < PIECE_LIMITS.walls && canAfford('wall')) {
-    hints.walls = seat.cities.filter((v) => !ck.walls.includes(v));
-  }
+  if (canAfford('wall')) hints.walls = wallSites(seat);
   const atLevel = (level: number) => ck.knights.filter((k) => k.level === level).length;
   if (atLevel(1) < PIECE_LIMITS.knightsPerLevel && canAfford('knight')) hints.knights = knightPlacementVertices(occ, player);
   const maxLevel = ck.improvements.politics >= POLITICS_PROMOTE_LEVEL ? 3 : BASIC_MAX_LEVEL;

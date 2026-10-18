@@ -699,8 +699,8 @@ input:focus {
 .prompt {
   position: absolute;
   top: 10px;
-  left: 50%;
-  transform: translateX(-50%);
+  left: 62px;
+  max-width: calc(100% - 280px);
   z-index: 2;
   display: flex;
   gap: 12px;
@@ -712,6 +712,11 @@ input:focus {
   font-weight: 700;
   white-space: nowrap;
   box-shadow: var(--shadow);
+}
+
+.prompt > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .prompt.yours {
@@ -2013,4 +2018,494 @@ kbd {
   transform: translateX(-50%);
   z-index: 20;
   box-shadow: var(--shadow);
+}
+
+
+.table-corner {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.die-event rect {
+  stroke: #1f1a14;
+}
+
+.barbarians {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  padding: 6px 8px;
+  border-radius: 12px;
+  background: rgba(10, 22, 30, 0.55);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.barbarian-steps {
+  display: flex;
+  gap: 3px;
+}
+
+.barbarian-step {
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  background: #1f5f82;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  display: grid;
+  place-items: center;
+  position: relative;
+}
+
+.barbarian-step.passed {
+  background: #16405a;
+  opacity: 0.7;
+}
+
+.barbarian-step.shore {
+  background: linear-gradient(180deg, #c9a66b, #8a6a3a);
+  border-color: #3b2b18;
+}
+
+.barbarian-step.shore::after {
+  content: '';
+  position: absolute;
+  inset: 5px 7px;
+  border: 2px solid #3b2b18;
+  border-bottom: none;
+  border-radius: 6px 6px 0 0;
+  opacity: 0.6;
+}
+
+.barbarian-ship {
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.6));
+  animation: bob 1.6s ease-in-out infinite alternate;
+  position: relative;
+  z-index: 1;
+}
+
+@keyframes bob {
+  from {
+    transform: translateY(-1px) rotate(-3deg);
+  }
+  to {
+    transform: translateY(1px) rotate(3deg);
+  }
+}
+
+.barbarian-odds {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+}
+
+.barbarian-odds .vs {
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.barbarian-odds.exposed b {
+  color: var(--bad);
+}
+
+.barbarian-odds.holding b {
+  color: var(--good);
+}
+
+.barbarian-banner {
+  position: absolute;
+  left: 50%;
+  top: 56px;
+  transform: translateX(-50%);
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 12px 22px;
+  border-radius: 14px;
+  background: rgba(10, 22, 30, 0.92);
+  border: 2px solid var(--good);
+  box-shadow: var(--shadow);
+  font-weight: 600;
+  text-align: center;
+  cursor: pointer;
+  animation: pop 0.2s ease-out;
+}
+
+.barbarian-banner strong {
+  font-size: 17px;
+}
+
+.barbarian-banner.fell {
+  border-color: var(--bad);
+}
+
+.mini-tracks {
+  display: flex;
+  gap: 8px;
+}
+
+.mini-track {
+  display: inline-flex;
+  align-items: center;
+}
+
+.mini-track-pips {
+  display: inline-flex;
+  gap: 2px;
+}
+
+.mini-track-pips i {
+  width: 7px;
+  height: 7px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid color-mix(in srgb, var(--track) 55%, transparent);
+}
+
+.mini-track-pips i.on {
+  background: var(--track);
+}
+
+.badge.track {
+  background: color-mix(in srgb, var(--track) 22%, transparent);
+  color: color-mix(in srgb, var(--track) 70%, white);
+}
+
+.progress-panel {
+  flex: 0 1 auto;
+  max-height: 40%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.progress-panel .panel-title .muted.over {
+  color: var(--bad);
+}
+
+.improvements {
+  flex: none;
+}
+
+.tracks {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px 10px 8px;
+}
+
+.track-row {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  background: var(--panel-2);
+  border-left: 3px solid var(--track);
+}
+
+.track-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+
+.track-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 800;
+  flex: 1;
+}
+
+.track-ability {
+  font-size: 11px;
+  color: var(--muted);
+  text-decoration: line-through;
+  text-decoration-color: rgba(255, 255, 255, 0.35);
+}
+
+.track-ability.on {
+  color: var(--track);
+  text-decoration: none;
+  font-weight: 800;
+}
+
+.track-metropolis {
+  font-size: 10px;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  padding: 1px 6px;
+  border-radius: 99px;
+  background: var(--track);
+  color: #1f1a14;
+}
+
+.track-steps {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.track-step {
+  flex: 1;
+  height: 12px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid color-mix(in srgb, var(--track) 50%, transparent);
+}
+
+.track-step.on {
+  background: var(--track);
+}
+
+.track-step.ability {
+  border-style: dashed;
+}
+
+.track-step.metro {
+  border-width: 2px;
+}
+
+.track-buy {
+  margin-left: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  min-width: 42px;
+  justify-content: center;
+}
+
+.track-buy.can {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-color: transparent;
+}
+
+.track-buy.done {
+  font-size: 11px;
+}
+
+.progress-list {
+  list-style: none;
+  margin: 0;
+  padding: 4px 10px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  overflow-y: auto;
+  min-height: 0;
+}
+
+.progress-list.in-modal {
+  padding: 0;
+}
+
+.progress-card {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: var(--panel-2);
+  border-left: 3px solid var(--track);
+}
+
+.progress-card.vp {
+  background: color-mix(in srgb, var(--accent) 12%, var(--panel-2));
+}
+
+.progress-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.progress-text strong {
+  font-size: 12.5px;
+}
+
+.progress-text small {
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.3;
+}
+
+.progress-vp {
+  font-weight: 900;
+  color: var(--accent);
+  font-size: 12px;
+}
+
+.progress-empty {
+  margin: 0;
+  padding: 4px 10px 10px;
+  font-size: 12px;
+}
+
+.knight-menu {
+  position: absolute;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  z-index: 5;
+  display: flex;
+  gap: 6px;
+  padding: 8px;
+  border-radius: 14px;
+  background: rgba(10, 22, 30, 0.94);
+  border: 1px solid var(--line-2);
+  box-shadow: var(--shadow);
+  animation: pop 0.15s ease-out;
+}
+
+.knight-entry {
+  width: 136px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--line-2);
+  background: var(--panel-2);
+  text-align: left;
+}
+
+.knight-entry:hover:not(:disabled) {
+  background: var(--panel-3);
+}
+
+.knight-entry:disabled {
+  opacity: 0.45;
+}
+
+.knight-entry-label {
+  font-weight: 800;
+  font-size: 13px;
+}
+
+.knight-entry small {
+  color: var(--muted);
+  font-size: 10.5px;
+  line-height: 1.25;
+}
+
+.pick-ring {
+  animation: pulse 1s ease-in-out infinite alternate;
+  pointer-events: none;
+}
+
+.pick-ring.selected {
+  animation: none;
+}
+
+.target-tile.selected {
+  fill: rgba(242, 179, 61, 0.3);
+  stroke: var(--accent);
+  stroke-dasharray: none;
+}
+
+.trade-composer.wide {
+  width: min(680px, calc(100% - 24px));
+}
+
+.track-choice {
+  display: flex;
+  gap: 8px;
+}
+
+.choice.track {
+  flex: 1;
+  border-left: 4px solid var(--track);
+}
+
+.track-dot {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--track);
+  border: 2px solid #1f1a14;
+}
+
+.die-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.die-faces {
+  display: flex;
+  gap: 6px;
+}
+
+.die-face {
+  width: 44px;
+  height: 44px;
+  border-radius: 9px;
+  border: 2px solid #1f1a14;
+  font-weight: 900;
+  font-size: 18px;
+  background: #e0453b;
+  color: #fff7ea;
+  opacity: 0.55;
+  transition: transform 0.1s, opacity 0.1s;
+}
+
+.die-picker.yellow .die-face {
+  background: #f6c945;
+  color: #2b2118;
+}
+
+.die-face:hover {
+  opacity: 0.85;
+}
+
+.die-face.on {
+  opacity: 1;
+  transform: translateY(-2px);
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
+.prompt .link {
+  font: inherit;
+  font-weight: 800;
+}
+
+@media (max-height: 760px) {
+  .progress-panel {
+    max-height: 34%;
+  }
+  .tracks {
+    gap: 4px;
+    padding: 4px 8px 6px;
+  }
+  .track-row {
+    padding: 3px 6px;
+  }
+  .track-step {
+    height: 9px;
+  }
+  .player-panel {
+    padding: 6px 8px;
+    gap: 4px;
+  }
+  .progress-text small {
+    display: none;
+  }
+  .barbarian-step {
+    width: 22px;
+    height: 22px;
+  }
 }

@@ -12,6 +12,7 @@ import {
   type PlayerColor,
   type PlayerId,
   type PortKind,
+  type PublicCkPlayer,
   type PublicPlayer,
   type RoomView,
   type RoomId,
@@ -246,3 +247,122 @@ export function fixtureRoom(host: PlayerId): RoomView {
 }
 
 export const FIXTURE_PEOPLE = { YOU, MIRA, TOBIAS, JUN };
+
+const CK_BASE_ROADS = [edgeOf(4, 3), edgeOf(4, 4), edgeOf(9, 1), edgeOf(9, 2)];
+const roadCorners = (roads: EdgeId[], except: VertexId[]) => [...new Set(roads.flatMap((e) => topo.edgeVertices[e]!))].filter((v) => !except.includes(v));
+
+const [KNIGHT_A, KNIGHT_B] = roadCorners(CK_BASE_ROADS, [corner(4, 4), corner(9, 1)]) as [VertexId, VertexId];
+const MIRA_KNIGHT = roadCorners([edgeOf(13, 4), edgeOf(13, 5)], [corner(13, 5)])[0]!;
+const basePieces = fixtureView().players;
+const takenEdges = new Set<EdgeId>(basePieces.flatMap((p) => p.roads));
+const occupied = new Set<VertexId>([...basePieces.flatMap((p) => [...p.settlements, ...p.cities]), KNIGHT_B]);
+const KNIGHT_EXIT = topo.vertexEdges[KNIGHT_A]!.find((e) => !takenEdges.has(e) && topo.edgeVertices[e]!.every((v) => v === KNIGHT_A || !occupied.has(v)))!;
+const CK_YOU_ROADS = [...CK_BASE_ROADS, KNIGHT_EXIT];
+
+export const CK_VERTICES = { KNIGHT_A, KNIGHT_B, MIRA_KNIGHT, YOUR_CITY: corner(9, 1), TOBIAS_CITY: corner(16, 0) };
+
+function ckPlayer(
+  overrides: Partial<PublicCkPlayer>,
+): PublicCkPlayer {
+  return {
+    improvements: { trade: 0, politics: 0, science: 0 },
+    progressCardCount: overrides.progressCards?.length ?? 0,
+    progressCards: null,
+    vpCards: [],
+    knights: [],
+    walls: [],
+    defenderPoints: 0,
+    ...overrides,
+  };
+}
+
+const CK_LOG: LogEntry[] = [
+  at(1, { type: 'placed', player: YOU, piece: 'settlement', at: 0 }),
+  at(1, { type: 'placed', player: YOU, piece: 'city', at: 0 }),
+  at(5, { type: 'rolled', player: TOBIAS, roll: { red: 4, yellow: 2, event: 'barbarian' } }),
+  at(5, { type: 'barbariansAdvanced', position: 1 }),
+  at(5, { type: 'produced', gains: { [YOU]: { brick: 1, cloth: 1 }, [TOBIAS]: { brick: 1, grain: 1 } } }),
+  at(6, { type: 'rolled', player: JUN, roll: { red: 2, yellow: 4, event: 'science' } }),
+  at(6, { type: 'progressDrawn', player: YOU, track: 'science' }),
+  at(7, { type: 'rolled', player: YOU, roll: { red: 5, yellow: 3, event: 'politics' } }),
+  at(7, { type: 'knight', player: YOU, deed: 'built', at: vid(0) }),
+  at(7, { type: 'improved', player: YOU, track: 'politics', level: 3 }),
+  at(8, { type: 'rolled', player: MIRA, roll: { red: 6, yellow: 4, event: 'barbarian' } }),
+  at(8, { type: 'barbariansAdvanced', position: 7 }),
+  at(8, { type: 'barbarianAttack', strength: 3, defense: 4, won: true, losers: [], defender: YOU }),
+  at(8, { type: 'metropolis', player: TOBIAS, track: 'trade', at: corner(16, 0), takenFrom: null }),
+  at(9, { type: 'rolled', player: YOU, roll: { red: 3, yellow: 5, event: 'trade' } }),
+  at(9, { type: 'produced', gains: { [YOU]: { grain: 1, coin: 1 }, [JUN]: { lumber: 2 } } }),
+  at(9, { type: 'progressPlayed', player: YOU, card: 'merchant' }),
+  at(9, { type: 'merchantPlaced', player: YOU, tile: tid(4) }),
+];
+
+export function ckFixtureView(phase: Phase = { kind: 'main' }, activeIndex = 0): GameView {
+  const base = fixtureView(phase, activeIndex);
+  const you = base.players[0]!;
+  const mira = base.players[1]!;
+  const tobias = base.players[2]!;
+  const jun = base.players[3]!;
+  return {
+    ...base,
+    settings: { ...base.settings, expansion: 'ck', vpToWin: 13 },
+    players: [
+      {
+        ...you,
+        roads: CK_YOU_ROADS,
+        hand: { brick: 2, lumber: 3, wool: 4, grain: 2, ore: 3, cloth: 2, coin: 4, paper: 1 },
+        cardCount: 21,
+        devCards: [],
+        devCardCount: 0,
+        knightsPlayed: 0,
+        vp: 7,
+        publicVp: 7,
+        ck: ckPlayer({
+          improvements: { trade: 2, politics: 3, science: 1 },
+          progressCards: ['alchemist', 'smith', 'spy', 'bishop', 'inventor'],
+          progressCardCount: 5,
+          vpCards: ['printer'],
+          knights: [
+            { vertex: KNIGHT_A, level: 2, active: true, activatedOnTurn: 7, promotedOnTurn: null },
+            { vertex: KNIGHT_B, level: 1, active: false, activatedOnTurn: null, promotedOnTurn: null },
+          ],
+          walls: [corner(9, 1)],
+          defenderPoints: 1,
+        }),
+      },
+      {
+        ...mira,
+        hand: { brick: 1, lumber: 2, wool: 0, grain: 1, ore: 1, cloth: 1, coin: 0, paper: 0 },
+        cardCount: 6,
+        devCardCount: 0,
+        knightsPlayed: 0,
+        ck: ckPlayer({
+          improvements: { trade: 1, politics: 0, science: 2 },
+          progressCards: ['wedding', 'medicine'],
+          progressCardCount: 2,
+          knights: [{ vertex: MIRA_KNIGHT, level: 1, active: true, activatedOnTurn: 8, promotedOnTurn: null }],
+        }),
+      },
+      {
+        ...tobias,
+        devCardCount: 0,
+        publicVp: 6,
+        ck: ckPlayer({ improvements: { trade: 4, politics: 1, science: 0 }, progressCardCount: 1 }),
+      },
+      { ...jun, devCardCount: 0, ck: ckPlayer({ improvements: { trade: 0, politics: 1, science: 3 }, progressCardCount: 3, walls: [] }) },
+    ],
+    bank: { brick: 14, lumber: 12, wool: 15, grain: 11, ore: 9, cloth: 9, coin: 10, paper: 8 },
+    devDeckCount: 0,
+    largestArmy: null,
+    lastRoll: { red: 3, yellow: 5, event: 'trade' },
+    ck: {
+      barbarianPosition: 4,
+      barbarianAttacks: 1,
+      metropolises: { trade: { owner: TOBIAS, vertex: corner(16, 0) }, politics: null, science: null },
+      merchant: { tile: tid(4), owner: YOU },
+      progressDeckCounts: { trade: 14, politics: 15, science: 12 },
+      thisTurn: { fleetGood: null, craneDiscount: false },
+    },
+    log: CK_LOG,
+  };
+}

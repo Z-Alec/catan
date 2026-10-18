@@ -1,7 +1,7 @@
 import { bundleSize, cardsInHand, COSTS, handSize, hasCards, isCardBundle, moveCards, PIECE_LIMITS } from './cards.js';
 import { ckOf, ckSeat, fail, isInteger, phaseIs, requireIn, seat, type ActionOf, type Ctx } from './ctx.js';
 import { isDieFace, rollEventDie } from './dice.js';
-import { legalPlacements } from './hints.js';
+import { legalPlacements, wallSites } from './hints.js';
 import { canPromote, displaceKnightAt, knightAt, knightsAtLevel, placeKnight, promoteFree } from './knights.js';
 import { resolveRoll } from './production.js';
 import { trackOf } from './progressDeck.js';
@@ -105,7 +105,7 @@ const EFFECTS: Effects = {
     ckOf(ctx.s).thisTurn.craneDiscount = true;
   },
   engineer(ctx, { city }) {
-    requireIn(legalPlacements(ctx.s, ctx.actor).walls, city, 'You cannot build a wall there');
+    requireIn(wallSites(seat(ctx.s, ctx.actor)), city, 'You cannot build a wall there');
     ckSeat(ctx.s, ctx.actor).walls.push(city);
     ctx.events.push({ type: 'placed', player: ctx.actor, piece: 'wall', at: city });
   },
