@@ -1,13 +1,48 @@
 import { handSize } from './cards.js';
 import { longestRoadLength, occupancy, publicVictoryPoints } from './rules.js';
 import { victoryPoints } from './scoring.js';
-import type { GameState, GameView, LogEntry, PlayerId, PublicPlayer } from './types.js';
+import type { GameState, GameView, LogEntry, PlayerId, PublicCkGame, PublicCkPlayer, PublicPlayer } from './types.js';
 
 function redactEntry(entry: LogEntry, viewer: PlayerId | null): LogEntry {
   const { event } = entry;
   if (event.type !== 'stole' || event.card === null) return entry;
   const involved = viewer === event.thief || viewer === event.victim;
   return involved ? entry : { ...entry, event: { ...event, card: null } };
+}
+
+function publicCk(state: GameState, viewer: PlayerId | null): PublicCkGame | null {
+  if (!state.ck) return null;
+  const { progressDecks, ...rest } = state.ck;
+  return {
+    ...structuredClone(rest),
+    progressDeckCounts: {
+      trade: progressDecks.trade.length,
+      politics: progressDecks.politics.length,
+      science: progressDecks.science.length,
+    },
+  };
+}
+
+function publicCkPlayer(p: GameState['players'][number], visible: boolean): PublicCkPlayer | null {
+  if (!p.ck) return null;
+  const { progressCards, ...rest } = p.ck;
+  return {
+    ...structuredClone(rest),
+    progressCardCount: progressCards.length,
+    progressCards: visible ? [...progressCards] : null,
+  };
+}
+
+function seesHandOf(state: GameState, viewer: PlayerId | null, target: PlayerId): boolean {
+  if (viewer === target) return true;
+  const phase = state.phase;
+  return phase.kind === 'ckMasterMerchant' && phase.victim === target && viewer === state.order[state.turnIndex];
+}
+
+function seesProgressOf(state: GameState, viewer: PlayerId | null, target: PlayerId): boolean {
+  if (viewer === target) return true;
+  const phase = state.phase;
+  return phase.kind === 'ckSpy' && phase.victim === target && viewer === state.order[state.turnIndex];
 }
 
 export function viewFor(state: GameState, player: PlayerId | null): GameView {
@@ -20,11 +55,9 @@ export function viewFor(state: GameState, player: PlayerId | null): GameView {
       name: p.name,
       color: p.color,
       cardCount: handSize(p.hand),
-      hand: isYou ? structuredClone(p.hand) : null,
+      hand: seesHandOf(state, player, p.id) ? structuredClone(p.hand) : null,
       devCardCount: p.devCards.length,
       devCards: isYou ? structuredClone(p.devCards) : null,
-      progressCardCount: 0,
-      progressCards: null,
       knightsPlayed: p.knightsPlayed,
       settlements: [...p.settlements],
       cities: [...p.cities],
@@ -32,7 +65,7 @@ export function viewFor(state: GameState, player: PlayerId | null): GameView {
       publicVp: publicVictoryPoints(state, p.id),
       vp: isYou || gameOver ? victoryPoints(state, p.id) : null,
       longestRoadLength: longestRoadLength(occ, p.id),
-      ck: null,
+      ck: publicCkPlayer(p, seesProgressOf(state, player, p.id)),
     };
   });
 
@@ -54,7 +87,7 @@ export function viewFor(state: GameState, player: PlayerId | null): GameView {
     longestRoad: state.longestRoad,
     largestArmy: state.largestArmy,
     trades: structuredClone(state.trades),
-    ck: null,
+    ck: publicCk(state, player),
     stats: gameOver ? structuredClone(state.stats) : null,
     log: state.log.map((entry) => redactEntry(entry, player)),
   };

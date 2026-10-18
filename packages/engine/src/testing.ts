@@ -1,7 +1,7 @@
 import { applyAction } from './apply.js';
 import { emptyHand } from './cards.js';
 import { createGame, defaultSettings, type NewPlayer } from './setup.js';
-import { PLAYER_COLORS, type Action, type GameState, type PlayerId, type Settings } from './types.js';
+import { PLAYER_COLORS, type Action, type Expansion, type GameState, type PlayerId, type Settings } from './types.js';
 
 export function makePlayers(count: number): NewPlayer[] {
   return Array.from({ length: count }, (_, i) => ({
@@ -12,7 +12,8 @@ export function makePlayers(count: number): NewPlayer[] {
 }
 
 export function newGame(count: number, seed: number, overrides: Partial<Settings> = {}): GameState {
-  return createGame({ ...defaultSettings('base'), ...overrides }, makePlayers(count), seed);
+  const expansion: Expansion = overrides.expansion ?? 'base';
+  return createGame({ ...defaultSettings(expansion), ...overrides }, makePlayers(count), seed);
 }
 
 export function emptyMainPhase(count: number, seed: number, overrides: Partial<Settings> = {}): GameState {
@@ -24,6 +25,10 @@ export function emptyMainPhase(count: number, seed: number, overrides: Partial<S
     p.roads = [];
   }
   return { ...state, phase: { kind: 'main' }, turnIndex: 0, turnNumber: 1 };
+}
+
+export function emptyCkMainPhase(count: number, seed: number, overrides: Partial<Settings> = {}): GameState {
+  return emptyMainPhase(count, seed, { expansion: 'ck', ...overrides });
 }
 
 export function current(state: GameState): PlayerId {
@@ -40,14 +45,30 @@ export function act(state: GameState, player: PlayerId, action: Action, now = 0)
   return result.state;
 }
 
+export function refuse(state: GameState, player: PlayerId, action: Action): string {
+  const result = applyAction(state, player, action, 0);
+  if (result.ok) throw new Error(`${action.type} by ${player} was expected to fail`);
+  return result.error;
+}
+
 const SEED_SEARCH_LIMIT = 10_000;
 
-export function rollExactly(state: GameState, total: number): GameState {
+export function rollExactly(state: GameState, total: number, event?: 'barbarian' | 'trade' | 'politics' | 'science'): GameState {
   for (let seed = 1; seed < SEED_SEARCH_LIMIT; seed++) {
     const result = applyAction({ ...state, rng: { seed } }, current(state), { type: 'roll' }, 0);
     if (!result.ok) throw new Error(`roll failed: ${result.error}`);
     const roll = result.state.lastRoll!;
-    if (roll.red + roll.yellow === total) return result.state;
+    if (roll.red + roll.yellow === total && (event === undefined || roll.event === event)) return result.state;
   }
-  throw new Error(`no seed rolls ${total}`);
+  throw new Error(`no seed rolls ${total}${event ? ` with ${event}` : ''}`);
+}
+
+export function rollFaces(state: GameState, red: number, yellow: number, event: 'barbarian' | 'trade' | 'politics' | 'science'): GameState {
+  for (let seed = 1; seed < SEED_SEARCH_LIMIT; seed++) {
+    const result = applyAction({ ...state, rng: { seed } }, current(state), { type: 'roll' }, 0);
+    if (!result.ok) throw new Error(`roll failed: ${result.error}`);
+    const roll = result.state.lastRoll!;
+    if (roll.red === red && roll.yellow === yellow && roll.event === event) return result.state;
+  }
+  throw new Error(`no seed rolls ${red}/${yellow} with ${event}`);
 }

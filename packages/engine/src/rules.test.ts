@@ -530,9 +530,9 @@ describe('winning', () => {
 });
 
 describe('Cities & Knights actions', () => {
-  it('are rejected as not supported yet', () => {
+  it('are rejected in a base game', () => {
     const state = emptyMainPhase(3, 1);
     const result = applyAction(state, current(state), { type: 'improve', track: 'trade' }, 0);
-    expect(result).toEqual({ ok: false, error: expect.stringMatching(/not supported yet/) });
+    expect(result).toEqual({ ok: false, error: expect.stringMatching(/game mode/) });
   });
 });

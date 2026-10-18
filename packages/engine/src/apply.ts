@@ -1,19 +1,45 @@
 import {
-  COSTS,
-  PIECE_LIMITS,
   bundleEntries,
   bundleSize,
   cardsInHand,
   handSize,
   hasCards,
-  isResourceBundle,
+  isCardBundle,
   moveCards,
-  type Cost,
+  PIECE_LIMITS,
 } from './cards.js';
-import { rollDice, rollTotal } from './dice.js';
+import { ActionOf, Ctx, fail, pay, phaseIs, requireIn, RuleError, seat, type Rule, type RuleTable } from './ctx.js';
+import { rollDice } from './dice.js';
 import { legalPlacements } from './hints.js';
+import {
+  activateKnight,
+  buildKnight,
+  buildWall,
+  chaseRobber,
+  chooseAqueduct,
+  chooseProgressTrack,
+  discardProgress,
+  improve,
+  loseCity,
+  moveKnight,
+  placeMetropolis,
+  promoteKnight,
+  relocateKnight,
+  removeKnight,
+} from './knights.js';
+import { resolveRoll } from './production.js';
+import {
+  answerHarbor,
+  giveCards,
+  nextHarborOffer,
+  offerHarbor,
+  placeFreeKnight,
+  playProgress,
+  stealProgress,
+  takeCards,
+} from './progress.js';
 import { pick } from './rng.js';
-import { currentPlayer, legalRobberTiles, occupancy, playersOnTile, tradeRates } from './rules.js';
+import { addressees, currentPlayer, legalRobberTiles, occupancy, playersOnTile, tradeRates, TILE_RESOURCE } from './rules.js';
 import { awardLargestArmy, awardLongestRoad, victoryPoints } from './scoring.js';
 import {
   RESOURCES,
@@ -21,80 +47,34 @@ import {
   type ActionResult,
   type CardBundle,
   type DevCard,
-  type GameEvent,
   type GameState,
   type Phase,
-  type Player,
   type PlayerId,
-  type Resource,
-  type Terrain,
   type TradeId,
   type TradeOffer,
 } from './types.js';
 
-class RuleError extends Error {}
-
-function fail(message: string): never {
-  throw new RuleError(message);
-}
-
-interface Ctx {
-  s: GameState;
-  actor: PlayerId;
-  auto: boolean;
-  events: GameEvent[];
-}
-
-type ActionOf<T extends Action['type']> = Extract<Action, { type: T }>;
-type PhaseKind = Phase['kind'];
-
-interface Rule<T extends Action['type']> {
-  phases: readonly PhaseKind[];
-  who: 'current' | 'anyone';
-  run: (ctx: Ctx, action: ActionOf<T>) => void;
-}
-
-const CK_ONLY = 'ck-only';
-
-type RuleTable = { [T in Action['type']]: Rule<T> | typeof CK_ONLY };
-
-const TERRAIN_RESOURCE: Record<Terrain, Resource | null> = {
-  hills: 'brick',
-  forest: 'lumber',
-  pasture: 'wool',
-  fields: 'grain',
-  mountains: 'ore',
-  desert: null,
-};
-
 const ROADS_PER_CARD = 2;
 const YEAR_OF_PLENTY_CARDS = 2;
-const ROBBER_ROLL = 7;
+const SPECIAL_BUILD_FROM = 5;
 
-function seat(s: GameState, id: PlayerId): Player {
-  return s.players.find((p) => p.id === id) ?? fail('Unknown player');
-}
+const BUILD_PHASES = ['main', 'specialBuild'] as const;
 
-function pay(ctx: Ctx, cost: Cost): void {
-  const hand = seat(ctx.s, ctx.actor).hand;
-  if (!hasCards(hand, COSTS[cost])) fail('You cannot afford that');
-  moveCards(hand, ctx.s.bank, COSTS[cost]);
-}
-
-function requireIn<T>(items: readonly T[], item: T, message: string): void {
-  if (!items.includes(item)) fail(message);
+function paysForBuilding(s: GameState): boolean {
+  return s.phase.kind === 'main' || s.phase.kind === 'specialBuild';
 }
 
 function advanceSetup(s: GameState, round: 1 | 2): void {
   const last = s.order.length - 1;
+  const secondPiece = s.ck ? 'city' : 'settlement';
   if (round === 1 && s.turnIndex < last) {
     s.turnIndex += 1;
     s.phase = { kind: 'setup', round: 1, step: 'settlement', lastVertex: null };
   } else if (round === 1) {
-    s.phase = { kind: 'setup', round: 2, step: 'settlement', lastVertex: null };
+    s.phase = { kind: 'setup', round: 2, step: secondPiece, lastVertex: null };
   } else if (s.turnIndex > 0) {
     s.turnIndex -= 1;
-    s.phase = { kind: 'setup', round: 2, step: 'settlement', lastVertex: null };
+    s.phase = { kind: 'setup', round: 2, step: secondPiece, lastVertex: null };
   } else {
     s.turnNumber = 1;
     s.phase = { kind: 'preRoll' };
@@ -105,7 +85,7 @@ function grantStartingResources(ctx: Ctx, vertex: number): void {
   const topo = occupancy(ctx.s).topo;
   const gained: CardBundle = {};
   for (const tile of topo.vertexTiles[vertex]!) {
-    const resource = TERRAIN_RESOURCE[ctx.s.board.tiles[tile]!.terrain];
+    const resource = TILE_RESOURCE[ctx.s.board.tiles[tile]!.terrain];
     if (resource) gained[resource] = (gained[resource] ?? 0) + 1;
   }
   moveCards(ctx.s.bank, seat(ctx.s, ctx.actor).hand, gained);
@@ -115,7 +95,7 @@ function placeSettlement(ctx: Ctx, { vertex }: ActionOf<'placeSettlement'>): voi
   const { s } = ctx;
   if (s.phase.kind === 'setup' && s.phase.step !== 'settlement') fail('Place your road first');
   requireIn(legalPlacements(s, ctx.actor).settlements, vertex, 'You cannot build a settlement there');
-  if (s.phase.kind === 'main') pay(ctx, 'settlement');
+  if (paysForBuilding(s)) pay(ctx, 'settlement');
   seat(s, ctx.actor).settlements.push(vertex);
   ctx.events.push({ type: 'placed', player: ctx.actor, piece: 'settlement', at: vertex });
   if (s.phase.kind === 'setup') {
@@ -129,13 +109,14 @@ function placeRoad(ctx: Ctx, { edge }: ActionOf<'placeRoad'>): void {
   const { s } = ctx;
   if (s.phase.kind === 'setup' && s.phase.step !== 'road') fail('Place your settlement first');
   requireIn(legalPlacements(s, ctx.actor).roads, edge, 'You cannot build a road there');
-  if (s.phase.kind === 'main') pay(ctx, 'road');
+  if (paysForBuilding(s)) pay(ctx, 'road');
   seat(s, ctx.actor).roads.push(edge);
   ctx.events.push({ type: 'placed', player: ctx.actor, piece: 'road', at: edge });
   ctx.events.push(...awardLongestRoad(s));
 
   const phase = s.phase;
   if (phase.kind === 'setup') advanceSetup(s, phase.round);
+  if (phase.kind === 'ckReplaceRoad') s.phase = phase.then;
   if (phase.kind === 'roadBuilding') {
     const remaining = phase.remaining - 1;
     s.phase = { ...phase, remaining };
@@ -145,93 +126,43 @@ function placeRoad(ctx: Ctx, { edge }: ActionOf<'placeRoad'>): void {
 
 function placeCity(ctx: Ctx, { vertex }: ActionOf<'placeCity'>): void {
   const { s } = ctx;
+  if (s.phase.kind === 'setup' && s.phase.step !== 'city') fail('You cannot build a city now');
   requireIn(legalPlacements(s, ctx.actor).cities, vertex, 'You cannot build a city there');
-  pay(ctx, 'city');
   const me = seat(s, ctx.actor);
-  me.settlements = me.settlements.filter((v) => v !== vertex);
-  me.cities.push(vertex);
+  if (s.phase.kind === 'setup') {
+    me.cities.push(vertex);
+    grantStartingResources(ctx, vertex);
+    s.phase = { ...s.phase, step: 'road', lastVertex: vertex };
+  } else {
+    pay(ctx, 'city');
+    me.settlements = me.settlements.filter((v) => v !== vertex);
+    me.cities.push(vertex);
+  }
   ctx.events.push({ type: 'placed', player: ctx.actor, piece: 'city', at: vertex });
-}
-
-function produce(ctx: Ctx, total: number): void {
-  const { s } = ctx;
-  const owed = new Map<Resource, Map<PlayerId, number>>(RESOURCES.map((r) => [r, new Map()]));
-  const topo = occupancy(s).topo;
-  const yieldAt = new Map<number, { owner: PlayerId; amount: number }>();
-  for (const p of s.players) {
-    for (const v of p.settlements) yieldAt.set(v, { owner: p.id, amount: 1 });
-    for (const v of p.cities) yieldAt.set(v, { owner: p.id, amount: 2 });
-  }
-  for (const tile of s.board.tiles) {
-    const resource = TERRAIN_RESOURCE[tile.terrain];
-    if (tile.token !== total || tile.id === s.robber || !resource) continue;
-    for (const v of topo.tileVertices[tile.id]!) {
-      const y = yieldAt.get(v);
-      if (!y) continue;
-      const perPlayer = owed.get(resource)!;
-      perPlayer.set(y.owner, (perPlayer.get(y.owner) ?? 0) + y.amount);
-    }
-  }
-
-  const gains: Partial<Record<PlayerId, CardBundle>> = {};
-  for (const [resource, perPlayer] of owed) {
-    if (perPlayer.size === 0) continue;
-    const totalOwed = [...perPlayer.values()].reduce((a, b) => a + b, 0);
-    const available = s.bank[resource];
-    let payout: [PlayerId, number][] = [...perPlayer];
-    if (totalOwed > available) {
-      ctx.events.push({ type: 'bankShort', card: resource });
-      payout = perPlayer.size === 1 ? payout.map(([id, n]) => [id, Math.min(n, available)]) : [];
-    }
-    for (const [id, n] of payout) {
-      if (n === 0) continue;
-      moveCards(s.bank, seat(s, id).hand, { [resource]: n });
-      const bundle = (gains[id] ??= {});
-      bundle[resource] = (bundle[resource] ?? 0) + n;
-      const stat = (s.stats.resourcesGained[id] ??= {});
-      stat[resource] = (stat[resource] ?? 0) + n;
-    }
-  }
-  if (Object.keys(gains).length > 0) ctx.events.push({ type: 'produced', gains });
+  ctx.events.push(...awardLongestRoad(s));
 }
 
 function roll(ctx: Ctx): void {
   const { s } = ctx;
-  const { roll: dice, deck } = rollDice(s.settings.dice, s.rng, s.balancedDiceDeck);
+  const { roll: dice, deck } = rollDice(s.settings.dice, s.rng, s.balancedDiceDeck, s.ck !== null);
   s.balancedDiceDeck = deck;
-  s.lastRoll = dice;
-  const total = rollTotal(dice);
-  s.stats.rolls[total] = (s.stats.rolls[total] ?? 0) + 1;
-  ctx.events.push({ type: 'rolled', player: ctx.actor, roll: dice });
-
-  if (total !== ROBBER_ROLL) {
-    produce(ctx, total);
-    s.phase = { kind: 'main' };
-    return;
-  }
-  const robberPhase: Phase = { kind: 'moveRobber', then: { kind: 'main' } };
-  const pending: Partial<Record<PlayerId, number>> = {};
-  for (const p of s.players) {
-    const size = handSize(p.hand);
-    if (size > s.settings.discardLimit) pending[p.id] = Math.floor(size / 2);
-  }
-  s.phase = Object.keys(pending).length > 0 ? { kind: 'discard', pending, then: robberPhase } : robberPhase;
+  resolveRoll(ctx, dice);
 }
 
 function discard(ctx: Ctx, { cards }: ActionOf<'discard'>): void {
   const { s } = ctx;
-  if (s.phase.kind !== 'discard') fail('Nothing to discard');
-  const required = s.phase.pending[ctx.actor];
+  const phase = phaseIs(s, 'discard');
+  const required = phase.pending[ctx.actor];
   if (required === undefined) fail('You do not need to discard');
-  if (!isResourceBundle(cards)) fail('Invalid cards');
+  if (!isCardBundle(cards)) fail('Invalid cards');
   if (bundleSize(cards) !== required) fail(`Discard exactly ${required} cards`);
   const hand = seat(s, ctx.actor).hand;
   if (!hasCards(hand, cards)) fail('You do not have those cards');
   moveCards(hand, s.bank, cards);
   ctx.events.push({ type: 'discarded', player: ctx.actor, cards });
-  const pending = { ...s.phase.pending };
+  const pending = { ...phase.pending };
   delete pending[ctx.actor];
-  s.phase = Object.keys(pending).length > 0 ? { ...s.phase, pending } : s.phase.then;
+  s.phase = Object.keys(pending).length > 0 ? { ...phase, pending } : phase.then;
 }
 
 function stealFrom(ctx: Ctx, victim: PlayerId): void {
@@ -245,25 +176,23 @@ function stealFrom(ctx: Ctx, victim: PlayerId): void {
 
 function moveRobber(ctx: Ctx, { tile }: ActionOf<'moveRobber'>): void {
   const { s } = ctx;
-  if (s.phase.kind !== 'moveRobber') fail('You cannot move the robber now');
+  const phase = phaseIs(s, 'moveRobber');
   requireIn(legalRobberTiles(s, ctx.actor), tile, 'You cannot move the robber there');
-  const then = s.phase.then;
   s.robber = tile;
   ctx.events.push({ type: 'robberMoved', player: ctx.actor, tile });
   const candidates = playersOnTile(occupancy(s), tile).filter(
     (id) => id !== ctx.actor && handSize(seat(s, id).hand) > 0,
   );
   if (candidates.length === 1) stealFrom(ctx, candidates[0]!);
-  s.phase = candidates.length > 1 ? { kind: 'steal', candidates, then } : then;
+  s.phase = candidates.length > 1 ? { kind: 'steal', candidates, then: phase.then } : phase.then;
 }
 
 function steal(ctx: Ctx, { victim }: ActionOf<'steal'>): void {
   const { s } = ctx;
-  if (s.phase.kind !== 'steal') fail('There is nobody to steal from');
-  requireIn(s.phase.candidates, victim, 'You cannot steal from that player');
-  const then = s.phase.then;
+  const phase = phaseIs(s, 'steal');
+  requireIn(phase.candidates, victim, 'You cannot steal from that player');
   stealFrom(ctx, victim);
-  s.phase = then;
+  s.phase = phase.then;
 }
 
 function buyDev(ctx: Ctx): void {
@@ -308,7 +237,7 @@ function playRoadBuilding(ctx: Ctx): void {
 
 function playYearOfPlenty(ctx: Ctx, { cards }: ActionOf<'playYearOfPlenty'>): void {
   const { s } = ctx;
-  if (!isResourceBundle(cards) || bundleSize(cards) !== YEAR_OF_PLENTY_CARDS) {
+  if (!isCardBundle(cards) || bundleSize(cards) !== YEAR_OF_PLENTY_CARDS) {
     fail(`Choose exactly ${YEAR_OF_PLENTY_CARDS} resources`);
   }
   if (!hasCards(s.bank, cards)) fail('The bank does not have those cards');
@@ -332,7 +261,7 @@ function playMonopoly(ctx: Ctx, { card }: ActionOf<'playMonopoly'>): void {
 }
 
 function validTradeBundles(give: unknown, want: unknown): give is CardBundle {
-  if (!isResourceBundle(give) || !isResourceBundle(want)) return false;
+  if (!isCardBundle(give) || !isCardBundle(want)) return false;
   if (bundleSize(give) === 0 || bundleSize(want) === 0) return false;
   return bundleEntries(give).every(([c]) => !want[c]);
 }
@@ -343,7 +272,7 @@ function bankTrade(ctx: Ctx, { give, get }: ActionOf<'bankTrade'>): void {
   const rates = tradeRates(s, ctx.actor);
   let credits = 0;
   for (const [card, n] of bundleEntries(give)) {
-    const rate = rates[card as Resource];
+    const rate = rates[card];
     if (n % rate !== 0) fail(`Give ${card} in multiples of ${rate}`);
     credits += n / rate;
   }
@@ -430,54 +359,98 @@ function cancelTrade(ctx: Ctx, { trade: id }: ActionOf<'cancelTrade'>): void {
   dropTrade(ctx.s, id);
 }
 
+function startNextTurn(s: GameState): void {
+  s.turnIndex = (s.turnIndex + 1) % s.order.length;
+  s.turnNumber += 1;
+  s.phase = { kind: 'preRoll' };
+}
+
 function endTurn(ctx: Ctx): void {
   const { s } = ctx;
   s.trades = [];
   s.devPlayedThisTurn = false;
-  s.turnIndex = (s.turnIndex + 1) % s.order.length;
-  s.turnNumber += 1;
-  s.phase = { kind: 'preRoll' };
+  if (s.ck) s.ck.thisTurn = { fleetGood: null, craneDiscount: false };
   ctx.events.push({ type: 'turnEnded', player: ctx.actor, auto: ctx.auto });
+  if (s.order.length < SPECIAL_BUILD_FROM) {
+    startNextTurn(s);
+    return;
+  }
+  const others = Array.from({ length: s.order.length - 1 }, (_, i) => s.order[(s.turnIndex + 1 + i) % s.order.length]!);
+  s.phase = { kind: 'specialBuild', builder: others[0]!, remaining: others.slice(1) };
 }
 
-const ck = CK_ONLY;
+function passSpecialBuild(ctx: Ctx): void {
+  const { s } = ctx;
+  const phase = phaseIs(s, 'specialBuild');
+  ctx.events.push({ type: 'buildPassed', player: ctx.actor, auto: ctx.auto });
+  const [builder, ...remaining] = phase.remaining;
+  if (builder === undefined) startNextTurn(s);
+  else s.phase = { kind: 'specialBuild', builder, remaining };
+}
+
+function skip(ctx: Ctx): void {
+  const { s } = ctx;
+  switch (s.phase.kind) {
+    case 'specialBuild':
+      return passSpecialBuild(ctx);
+    case 'ckHarborOffer':
+      s.phase = nextHarborOffer(ctx, s.phase.remaining, s.phase.then);
+      return;
+    case 'ckPlaceKnight':
+    case 'ckReplaceRoad':
+      s.phase = s.phase.then;
+      return;
+    default:
+      fail('Nothing to skip');
+  }
+}
+
+function buildOrPlaceKnight(ctx: Ctx, action: ActionOf<'buildKnight'>): void {
+  if (ctx.s.phase.kind === 'ckPlaceKnight') placeFreeKnight(ctx, action.vertex);
+  else buildKnight(ctx, action);
+}
 
 const RULES: RuleTable = {
-  placeSettlement: { phases: ['setup', 'main'], who: 'current', run: placeSettlement },
-  placeRoad: { phases: ['setup', 'main', 'roadBuilding'], who: 'current', run: placeRoad },
-  placeCity: { phases: ['main'], who: 'current', run: placeCity },
-  roll: { phases: ['preRoll'], who: 'current', run: roll },
-  discard: { phases: ['discard'], who: 'anyone', run: discard },
-  moveRobber: { phases: ['moveRobber'], who: 'current', run: moveRobber },
-  steal: { phases: ['steal'], who: 'current', run: steal },
-  buyDev: { phases: ['main'], who: 'current', run: buyDev },
-  playKnight: { phases: ['preRoll', 'main'], who: 'current', run: playKnight },
-  playRoadBuilding: { phases: ['main'], who: 'current', run: playRoadBuilding },
-  playYearOfPlenty: { phases: ['main'], who: 'current', run: playYearOfPlenty },
-  playMonopoly: { phases: ['main'], who: 'current', run: playMonopoly },
-  bankTrade: { phases: ['main'], who: 'current', run: bankTrade },
-  offerTrade: { phases: ['main'], who: 'anyone', run: offerTrade },
-  respondTrade: { phases: ['main'], who: 'anyone', run: respondTrade },
-  confirmTrade: { phases: ['main'], who: 'current', run: confirmTrade },
-  cancelTrade: { phases: ['main'], who: 'anyone', run: cancelTrade },
-  endTurn: { phases: ['main'], who: 'current', run: endTurn },
-  buildWall: ck,
-  improve: ck,
-  buildKnight: ck,
-  activateKnight: ck,
-  promoteKnight: ck,
-  moveKnight: ck,
-  chaseRobber: ck,
-  relocateKnight: ck,
-  chooseProgressCard: ck,
-  chooseAqueduct: ck,
-  loseCity: ck,
-  playProgress: ck,
-  answerProgressPrompt: ck,
-  discardProgress: ck,
+  placeSettlement: { phases: ['setup', ...BUILD_PHASES], who: 'addressee', scope: 'both', run: placeSettlement },
+  placeRoad: { phases: ['setup', ...BUILD_PHASES, 'roadBuilding', 'ckReplaceRoad'], who: 'addressee', scope: 'both', run: placeRoad },
+  placeCity: { phases: ['setup', ...BUILD_PHASES], who: 'addressee', scope: 'both', run: placeCity },
+  roll: { phases: ['preRoll'], who: 'addressee', scope: 'both', run: roll },
+  discard: { phases: ['discard'], who: 'addressee', scope: 'both', run: discard },
+  moveRobber: { phases: ['moveRobber'], who: 'addressee', scope: 'both', run: moveRobber },
+  steal: { phases: ['steal'], who: 'addressee', scope: 'both', run: steal },
+  buyDev: { phases: [...BUILD_PHASES], who: 'addressee', scope: 'base', run: buyDev },
+  playKnight: { phases: ['preRoll', 'main'], who: 'addressee', scope: 'base', run: playKnight },
+  playRoadBuilding: { phases: ['main'], who: 'addressee', scope: 'base', run: playRoadBuilding },
+  playYearOfPlenty: { phases: ['main'], who: 'addressee', scope: 'base', run: playYearOfPlenty },
+  playMonopoly: { phases: ['main'], who: 'addressee', scope: 'base', run: playMonopoly },
+  bankTrade: { phases: ['main'], who: 'addressee', scope: 'both', run: bankTrade },
+  offerTrade: { phases: ['main'], who: 'anyone', scope: 'both', run: offerTrade },
+  respondTrade: { phases: ['main'], who: 'anyone', scope: 'both', run: respondTrade },
+  confirmTrade: { phases: ['main'], who: 'addressee', scope: 'both', run: confirmTrade },
+  cancelTrade: { phases: ['main'], who: 'anyone', scope: 'both', run: cancelTrade },
+  endTurn: { phases: ['main'], who: 'addressee', scope: 'both', run: endTurn },
+  skip: { phases: ['specialBuild', 'ckHarborOffer', 'ckPlaceKnight', 'ckReplaceRoad'], who: 'addressee', scope: 'both', run: skip },
+  buildWall: { phases: [...BUILD_PHASES], who: 'addressee', scope: 'ck', run: buildWall },
+  improve: { phases: [...BUILD_PHASES], who: 'addressee', scope: 'ck', run: improve },
+  placeMetropolis: { phases: ['ckPlaceMetropolis'], who: 'addressee', scope: 'ck', run: placeMetropolis },
+  buildKnight: { phases: [...BUILD_PHASES, 'ckPlaceKnight'], who: 'addressee', scope: 'ck', run: buildOrPlaceKnight },
+  activateKnight: { phases: [...BUILD_PHASES], who: 'addressee', scope: 'ck', run: activateKnight },
+  promoteKnight: { phases: [...BUILD_PHASES], who: 'addressee', scope: 'ck', run: promoteKnight },
+  moveKnight: { phases: ['main'], who: 'addressee', scope: 'ck', run: moveKnight },
+  chaseRobber: { phases: ['main'], who: 'addressee', scope: 'ck', run: chaseRobber },
+  relocateKnight: { phases: ['ckDisplacedKnight'], who: 'addressee', scope: 'ck', run: relocateKnight },
+  removeKnight: { phases: ['ckDisplacedKnight', 'ckDeserter'], who: 'addressee', scope: 'ck', run: removeKnight },
+  chooseProgressTrack: { phases: ['ckChooseProgress'], who: 'addressee', scope: 'ck', run: chooseProgressTrack },
+  chooseAqueduct: { phases: ['ckChooseAqueduct'], who: 'addressee', scope: 'ck', run: chooseAqueduct },
+  loseCity: { phases: ['ckLoseCity'], who: 'addressee', scope: 'ck', run: loseCity },
+  playProgress: { phases: ['preRoll', 'main'], who: 'addressee', scope: 'ck', run: playProgress },
+  discardProgress: { phases: ['ckDiscardProgress'], who: 'addressee', scope: 'ck', run: discardProgress },
+  stealProgress: { phases: ['ckSpy'], who: 'addressee', scope: 'ck', run: stealProgress },
+  takeCards: { phases: ['ckMasterMerchant'], who: 'addressee', scope: 'ck', run: takeCards },
+  giveCards: { phases: ['ckGiveCards'], who: 'addressee', scope: 'ck', run: giveCards },
+  offerHarbor: { phases: ['ckHarborOffer'], who: 'addressee', scope: 'ck', run: offerHarbor },
+  answerHarbor: { phases: ['ckHarborAnswer'], who: 'addressee', scope: 'ck', run: answerHarbor },
 };
-
-const NOT_SUPPORTED = 'Cities & Knights is not supported yet';
 
 function checkVictory(ctx: Ctx): void {
   const { s } = ctx;
@@ -492,6 +465,10 @@ function draftOf(state: GameState): GameState {
   return structuredClone({ ...state, log: [] });
 }
 
+function scopeAllows(scope: Rule<Action['type']>['scope'], state: GameState): boolean {
+  return scope === 'both' || (scope === 'ck') === (state.ck !== null);
+}
+
 export function runAction(
   state: GameState,
   player: PlayerId,
@@ -499,14 +476,13 @@ export function runAction(
   now: number,
   auto: boolean,
 ): ActionResult {
-  if (state.settings.expansion !== 'base') return { ok: false, error: NOT_SUPPORTED };
   if (state.phase.kind === 'gameOver') return { ok: false, error: 'The game is over' };
   if (!state.players.some((p) => p.id === player)) return { ok: false, error: 'You are not in this game' };
-  const rule = RULES[action?.type as Action['type']] as Rule<Action['type']> | typeof CK_ONLY | undefined;
+  const rule = RULES[action?.type as Action['type']] as Rule<Action['type']> | undefined;
   if (rule === undefined) return { ok: false, error: 'Unknown action' };
-  if (rule === CK_ONLY) return { ok: false, error: NOT_SUPPORTED };
+  if (!scopeAllows(rule.scope, state)) return { ok: false, error: 'That action is not part of this game mode' };
   if (!rule.phases.includes(state.phase.kind)) return { ok: false, error: 'You cannot do that right now' };
-  if (rule.who === 'current' && player !== currentPlayer(state)) return { ok: false, error: 'It is not your turn' };
+  if (rule.who === 'addressee' && !addressees(state).includes(player)) return { ok: false, error: 'It is not your turn' };
 
   const ctx: Ctx = { s: draftOf(state), actor: player, auto, events: [] };
   try {

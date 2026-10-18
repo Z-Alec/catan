@@ -65,38 +65,72 @@ export interface OwnedDevCard {
   boughtOnTurn: number;
 }
 
-export type ImprovementTrack = 'trade' | 'politics' | 'science';
+export const TRACKS = ['trade', 'politics', 'science'] as const;
+export type ImprovementTrack = (typeof TRACKS)[number];
 export const TRACK_COMMODITY: Record<ImprovementTrack, Commodity> = {
   trade: 'cloth',
   politics: 'coin',
   science: 'paper',
 };
 
-export type ProgressCard =
-  | 'alchemist' | 'crane' | 'engineer' | 'inventor' | 'irrigation' | 'medicine' | 'mining' | 'printer' | 'roadBuildingProgress' | 'smith'
-  | 'bishop' | 'constitution' | 'deserter' | 'diplomat' | 'intrigue' | 'saboteur' | 'spy' | 'warlord' | 'wedding'
+export type VpProgressCard = 'printer' | 'constitution';
+
+export type PlayableProgressCard =
+  | 'alchemist' | 'crane' | 'engineer' | 'inventor' | 'irrigation' | 'medicine' | 'mining' | 'roadBuildingProgress' | 'smith'
+  | 'bishop' | 'deserter' | 'diplomat' | 'intrigue' | 'saboteur' | 'spy' | 'warlord' | 'wedding'
   | 'commercialHarbor' | 'masterMerchant' | 'merchant' | 'merchantFleet' | 'resourceMonopoly' | 'tradeMonopoly';
+
+export type ProgressCard = PlayableProgressCard | VpProgressCard;
+
+export type ProgressPlay =
+  | { card: 'alchemist'; red: number; yellow: number }
+  | { card: 'crane' }
+  | { card: 'engineer'; city: VertexId }
+  | { card: 'inventor'; tiles: [TileId, TileId] }
+  | { card: 'irrigation' }
+  | { card: 'medicine'; settlement: VertexId }
+  | { card: 'mining' }
+  | { card: 'roadBuildingProgress' }
+  | { card: 'smith'; knights: VertexId[] }
+  | { card: 'bishop'; tile: TileId }
+  | { card: 'deserter'; victim: PlayerId }
+  | { card: 'diplomat'; road: EdgeId }
+  | { card: 'intrigue'; knight: VertexId }
+  | { card: 'saboteur' }
+  | { card: 'spy'; victim: PlayerId }
+  | { card: 'warlord' }
+  | { card: 'wedding' }
+  | { card: 'commercialHarbor' }
+  | { card: 'masterMerchant'; victim: PlayerId }
+  | { card: 'merchant'; tile: TileId }
+  | { card: 'merchantFleet'; good: Card }
+  | { card: 'resourceMonopoly'; resource: Resource }
+  | { card: 'tradeMonopoly'; commodity: Commodity };
+
+type SameMembers<A, B> = [A] extends [B] ? ([B] extends [A] ? true : never) : never;
+const everyPlayableCardHasAPlay: SameMembers<PlayableProgressCard, ProgressPlay['card']> = true;
+void everyPlayableCardHasAPlay;
 
 export type KnightLevel = 1 | 2 | 3;
 
-export interface Knight {
-  vertex: VertexId;
+export interface KnightStatus {
   level: KnightLevel;
   active: boolean;
   activatedOnTurn: number | null;
-  actedOnTurn: number | null;
+  promotedOnTurn: number | null;
+}
+
+export interface Knight extends KnightStatus {
+  vertex: VertexId;
 }
 
 export interface CkPlayerState {
   improvements: Record<ImprovementTrack, number>;
-  progressCards: ProgressCard[];
+  progressCards: PlayableProgressCard[];
+  vpCards: VpProgressCard[];
   knights: Knight[];
   walls: VertexId[];
-  metropolises: Partial<Record<ImprovementTrack, VertexId>>;
   defenderPoints: number;
-  printerPoints: number;
-  constitutionPoints: number;
-  merchantFleet: Resource | Commodity | null;
 }
 
 export interface Player {
@@ -122,19 +156,31 @@ export interface TradeOffer {
   counterOf: TradeId | null;
 }
 
+export type SetupStep = 'settlement' | 'city' | 'road';
+
 export type Phase =
-  | { kind: 'setup'; round: 1 | 2; step: 'settlement' | 'road'; lastVertex: VertexId | null }
+  | { kind: 'setup'; round: 1 | 2; step: SetupStep; lastVertex: VertexId | null }
   | { kind: 'preRoll' }
   | { kind: 'discard'; pending: Partial<Record<PlayerId, number>>; then: Phase }
   | { kind: 'moveRobber'; then: Phase }
   | { kind: 'steal'; candidates: PlayerId[]; then: Phase }
   | { kind: 'main' }
   | { kind: 'roadBuilding'; remaining: number; then: Phase }
-  | { kind: 'ckChooseProgress'; pending: PlayerId[]; track: ImprovementTrack; then: Phase }
+  | { kind: 'specialBuild'; builder: PlayerId; remaining: PlayerId[] }
+  | { kind: 'ckDiscardProgress'; pending: PlayerId[]; then: Phase }
+  | { kind: 'ckChooseProgress'; pending: PlayerId[]; then: Phase }
   | { kind: 'ckLoseCity'; pending: PlayerId[]; then: Phase }
   | { kind: 'ckChooseAqueduct'; pending: PlayerId[]; then: Phase }
-  | { kind: 'ckDisplacedKnight'; owner: PlayerId; knight: Knight; then: Phase }
-  | { kind: 'ckProgressPrompt'; card: ProgressCard; actor: PlayerId; data: Record<string, unknown>; then: Phase }
+  | { kind: 'ckPlaceMetropolis'; player: PlayerId; track: ImprovementTrack; then: Phase }
+  | { kind: 'ckDisplacedKnight'; owner: PlayerId; from: VertexId; knight: KnightStatus; then: Phase }
+  | { kind: 'ckSpy'; victim: PlayerId; then: Phase }
+  | { kind: 'ckMasterMerchant'; victim: PlayerId; count: number; then: Phase }
+  | { kind: 'ckGiveCards'; to: PlayerId; pending: Partial<Record<PlayerId, number>>; then: Phase }
+  | { kind: 'ckHarborOffer'; target: PlayerId; remaining: PlayerId[]; then: Phase }
+  | { kind: 'ckHarborAnswer'; target: PlayerId; resource: Resource; remaining: PlayerId[]; then: Phase }
+  | { kind: 'ckDeserter'; victim: PlayerId; then: Phase }
+  | { kind: 'ckPlaceKnight'; level: KnightLevel; then: Phase }
+  | { kind: 'ckReplaceRoad'; then: Phase }
   | { kind: 'gameOver'; winner: PlayerId };
 
 export type EventDieFace = 'barbarian' | ImprovementTrack;
@@ -145,12 +191,23 @@ export interface DiceRoll {
   event: EventDieFace | null;
 }
 
+export interface Metropolis {
+  owner: PlayerId;
+  vertex: VertexId;
+}
+
+export interface TurnBonuses {
+  fleetGood: Card | null;
+  craneDiscount: boolean;
+}
+
 export interface CkGameState {
   barbarianPosition: number;
   barbarianAttacks: number;
-  robberActive: boolean;
+  metropolises: Record<ImprovementTrack, Metropolis | null>;
   merchant: { tile: TileId; owner: PlayerId } | null;
   progressDecks: Record<ImprovementTrack, ProgressCard[]>;
+  thisTurn: TurnBonuses;
 }
 
 export interface Rng {
@@ -191,6 +248,8 @@ export interface GameState {
 
 export type LogEntry = { turn: number; at: number; event: GameEvent };
 
+export type KnightDeed = 'built' | 'activated' | 'promoted' | 'moved' | 'displaced' | 'chasedRobber' | 'removed';
+
 export type GameEvent =
   | { type: 'placed'; player: PlayerId; piece: 'road' | 'settlement' | 'city' | 'knight' | 'wall'; at: number }
   | { type: 'rolled'; player: PlayerId; roll: DiceRoll }
@@ -209,13 +268,23 @@ export type GameEvent =
   | { type: 'longestRoad'; player: PlayerId | null }
   | { type: 'largestArmy'; player: PlayerId | null }
   | { type: 'turnEnded'; player: PlayerId; auto: boolean }
+  | { type: 'buildPassed'; player: PlayerId; auto: boolean }
   | { type: 'improved'; player: PlayerId; track: ImprovementTrack; level: number }
-  | { type: 'metropolis'; player: PlayerId; track: ImprovementTrack }
+  | { type: 'metropolis'; player: PlayerId; track: ImprovementTrack; at: VertexId; takenFrom: PlayerId | null }
   | { type: 'barbariansAdvanced'; position: number }
   | { type: 'barbarianAttack'; strength: number; defense: number; won: boolean; losers: PlayerId[]; defender: PlayerId | null }
+  | { type: 'cityLost'; player: PlayerId; at: VertexId; destroyed: boolean }
   | { type: 'progressDrawn'; player: PlayerId; track: ImprovementTrack }
-  | { type: 'progressPlayed'; player: PlayerId; card: ProgressCard }
-  | { type: 'knight'; player: PlayerId; action: 'built' | 'activated' | 'promoted' | 'moved' | 'displaced' | 'chasedRobber'; at: VertexId }
+  | { type: 'vpCardRevealed'; player: PlayerId; card: VpProgressCard }
+  | { type: 'progressDiscarded'; player: PlayerId; track: ImprovementTrack }
+  | { type: 'progressPlayed'; player: PlayerId; card: PlayableProgressCard }
+  | { type: 'progressTaken'; thief: PlayerId; victim: PlayerId }
+  | { type: 'cardsGiven'; from: PlayerId; to: PlayerId; count: number }
+  | { type: 'aqueduct'; player: PlayerId; card: Resource }
+  | { type: 'merchantPlaced'; player: PlayerId; tile: TileId }
+  | { type: 'tokensSwapped'; tiles: [TileId, TileId] }
+  | { type: 'roadRemoved'; player: PlayerId; at: EdgeId }
+  | { type: 'knight'; player: PlayerId; deed: KnightDeed; at: VertexId }
   | { type: 'gameOver'; winner: PlayerId };
 
 export type Action =
@@ -237,24 +306,36 @@ export type Action =
   | { type: 'confirmTrade'; trade: TradeId; with: PlayerId }
   | { type: 'cancelTrade'; trade: TradeId }
   | { type: 'endTurn' }
+  | { type: 'skip' }
   | { type: 'buildWall'; vertex: VertexId }
   | { type: 'improve'; track: ImprovementTrack }
+  | { type: 'placeMetropolis'; vertex: VertexId }
   | { type: 'buildKnight'; vertex: VertexId }
   | { type: 'activateKnight'; vertex: VertexId }
   | { type: 'promoteKnight'; vertex: VertexId }
   | { type: 'moveKnight'; from: VertexId; to: VertexId }
-  | { type: 'chaseRobber'; knight: VertexId; tile: TileId }
-  | { type: 'relocateKnight'; to: VertexId | null }
-  | { type: 'chooseProgressCard'; card: ProgressCard }
+  | { type: 'chaseRobber'; knight: VertexId }
+  | { type: 'relocateKnight'; to: VertexId }
+  | { type: 'removeKnight'; vertex: VertexId }
+  | { type: 'chooseProgressTrack'; track: ImprovementTrack }
   | { type: 'chooseAqueduct'; card: Resource }
   | { type: 'loseCity'; vertex: VertexId }
-  | { type: 'playProgress'; card: ProgressCard; data?: Record<string, unknown> }
-  | { type: 'answerProgressPrompt'; data: Record<string, unknown> }
-  | { type: 'discardProgress'; card: ProgressCard };
+  | { type: 'playProgress'; play: ProgressPlay }
+  | { type: 'discardProgress'; card: PlayableProgressCard }
+  | { type: 'stealProgress'; card: PlayableProgressCard }
+  | { type: 'takeCards'; cards: CardBundle }
+  | { type: 'giveCards'; cards: CardBundle }
+  | { type: 'offerHarbor'; resource: Resource }
+  | { type: 'answerHarbor'; commodity: Commodity };
 
 export type ActionResult =
   | { ok: true; state: GameState; events: GameEvent[] }
   | { ok: false; error: string };
+
+export type PublicCkPlayer = Omit<CkPlayerState, 'progressCards'> & {
+  progressCardCount: number;
+  progressCards: PlayableProgressCard[] | null;
+};
 
 export interface PublicPlayer {
   id: PlayerId;
@@ -264,8 +345,6 @@ export interface PublicPlayer {
   hand: Hand | null;
   devCardCount: number;
   devCards: OwnedDevCard[] | null;
-  progressCardCount: number;
-  progressCards: ProgressCard[] | null;
   knightsPlayed: number;
   settlements: VertexId[];
   cities: VertexId[];
@@ -273,8 +352,10 @@ export interface PublicPlayer {
   publicVp: number;
   vp: number | null;
   longestRoadLength: number;
-  ck: Omit<CkPlayerState, 'progressCards'> | null;
+  ck: PublicCkPlayer | null;
 }
+
+export type PublicCkGame = Omit<CkGameState, 'progressDecks'> & { progressDeckCounts: Record<ImprovementTrack, number> };
 
 export interface GameView {
   you: PlayerId | null;
@@ -294,7 +375,7 @@ export interface GameView {
   longestRoad: PlayerId | null;
   largestArmy: PlayerId | null;
   trades: TradeOffer[];
-  ck: Omit<CkGameState, 'progressDecks'> & { progressDeckCounts: Record<ImprovementTrack, number> } | null;
+  ck: PublicCkGame | null;
   stats: Stats | null;
   log: LogEntry[];
 }

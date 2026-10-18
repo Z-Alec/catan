@@ -84,8 +84,14 @@ describe('createGame', () => {
     for (const p of game.players) expect(Object.values(p.hand).every((n) => n === 0)).toBe(true);
   });
 
-  it('refuses Cities & Knights for now', () => {
-    expect(() => createGame(defaultSettings('ck'), makePlayers(4), 1)).toThrow(/not supported yet/);
+  it('deals commodities, progress decks and no dev cards for Cities & Knights', () => {
+    const game = createGame(defaultSettings('ck'), makePlayers(4), 1);
+    expect(game.devDeck).toEqual([]);
+    expect(game.bank.cloth).toBe(12);
+    expect(game.ck?.progressDecks.trade).toHaveLength(18);
+    expect(game.ck?.progressDecks.politics).toHaveLength(18);
+    expect(game.ck?.progressDecks.science).toHaveLength(18);
+    expect(game.players.every((p) => p.ck !== null)).toBe(true);
   });
 });
 
@@ -95,7 +101,7 @@ describe('balanced dice', () => {
     let deck: number[] = [];
     const seen: string[] = [];
     for (let i = 0; i < 32; i++) {
-      const next = rollDice('balanced', rng, deck);
+      const next = rollDice('balanced', rng, deck, false);
       deck = next.deck;
       seen.push(`${next.roll.red}-${next.roll.yellow}`);
     }
@@ -108,7 +114,7 @@ describe('balanced dice', () => {
     const sevens = { count: 0 };
     const rolls = 3200;
     for (let i = 0; i < rolls; i++) {
-      const next = rollDice('balanced', rng, deck);
+      const next = rollDice('balanced', rng, deck, false);
       deck = next.deck;
       if (next.roll.red + next.roll.yellow === 7) sevens.count += 1;
     }

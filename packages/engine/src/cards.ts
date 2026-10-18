@@ -1,23 +1,38 @@
-import { CARDS, RESOURCES, type Card, type CardBundle, type Hand, type Resource } from './types.js';
+import { CARDS, COMMODITIES, RESOURCES, type Card, type CardBundle, type Hand, type Resource } from './types.js';
 
-export type Cost = 'road' | 'settlement' | 'city' | 'devCard';
+export type Cost =
+  | 'road'
+  | 'settlement'
+  | 'city'
+  | 'devCard'
+  | 'wall'
+  | 'knight'
+  | 'promoteKnight'
+  | 'activateKnight'
+  | 'medicineCity';
 
 export const COSTS: Record<Cost, CardBundle> = {
   road: { brick: 1, lumber: 1 },
   settlement: { brick: 1, lumber: 1, wool: 1, grain: 1 },
   city: { grain: 2, ore: 3 },
   devCard: { wool: 1, grain: 1, ore: 1 },
+  wall: { brick: 2 },
+  knight: { wool: 1, ore: 1 },
+  promoteKnight: { wool: 1, ore: 1 },
+  activateKnight: { grain: 1 },
+  medicineCity: { ore: 2, grain: 1 },
 };
 
-export const PIECE_LIMITS = { roads: 15, settlements: 5, cities: 4 } as const;
+export const PIECE_LIMITS = { roads: 15, settlements: 5, cities: 4, walls: 3, knightsPerLevel: 2 } as const;
 
 export function emptyHand(): Hand {
   return Object.fromEntries(CARDS.map((c) => [c, 0])) as Hand;
 }
 
-export function handOf(amountEach: number): Hand {
+export function handOf(resourcesEach: number, commoditiesEach = 0): Hand {
   const hand = emptyHand();
-  for (const r of RESOURCES) hand[r] = amountEach;
+  for (const r of RESOURCES) hand[r] = resourcesEach;
+  for (const c of COMMODITIES) hand[c] = commoditiesEach;
   return hand;
 }
 
@@ -54,11 +69,12 @@ export function moveCards(from: Hand, to: Hand, bundle: CardBundle): void {
 }
 
 const isResource = (c: string): c is Resource => (RESOURCES as readonly string[]).includes(c);
+const isCard = (c: string): c is Card => (CARDS as readonly string[]).includes(c);
 
-export function isResourceBundle(bundle: unknown): bundle is CardBundle {
+export function isCardBundle(bundle: unknown): bundle is CardBundle {
   if (typeof bundle !== 'object' || bundle === null) return false;
   return Object.entries(bundle).every(
-    ([key, n]) => isResource(key) && typeof n === 'number' && Number.isInteger(n) && n >= 0,
+    ([key, n]) => isCard(key) && typeof n === 'number' && Number.isInteger(n) && n >= 0,
   );
 }
 
