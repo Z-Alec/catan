@@ -2706,3 +2706,109 @@ kbd {
     height: 22px;
   }
 }
+
+@media (max-width: 760px) {
+  html,
+  body,
+  #root {
+    height: auto;
+    min-height: 100%;
+    overflow: visible;
+  }
+
+  .lobby {
+    height: auto;
+    min-height: 100dvh;
+  }
+
+  .lobby-grid {
+    grid-template-columns: 1fr;
+    padding: 0 10px 16px;
+  }
+
+  .lobby-grid > *,
+  .seats {
+    min-height: 0;
+    height: auto;
+    max-height: none;
+    overflow: visible;
+  }
+
+  .lobby-grid .chat {
+    height: 50dvh;
+  }
+
+  .game {
+    height: auto;
+    min-height: 100dvh;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto;
+    grid-template-areas:
+      'table'
+      'dock'
+      'players'
+      'side';
+    gap: 8px;
+    padding: 6px;
+    overflow: visible;
+  }
+
+  .table {
+    height: 62dvh;
+  }
+
+  .prompt {
+    left: 52px;
+    max-width: calc(100% - 60px);
+    font-size: 13px;
+    padding: 6px 10px;
+  }
+
+  .table-corner {
+    top: auto;
+    bottom: 8px;
+    left: 8px;
+    right: auto;
+    transform: scale(0.8);
+    transform-origin: bottom left;
+  }
+
+  .dock {
+    flex-wrap: wrap;
+    overflow-x: auto;
+  }
+
+  .dock > * {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .action-bar {
+    flex-wrap: wrap;
+    width: 100%;
+  }
+
+  .players {
+    flex-direction: row;
+    flex-wrap: wrap;
+    overflow: visible;
+  }
+
+  .players > * {
+    flex: 1 1 160px;
+  }
+
+  .side .log {
+    height: 40dvh;
+  }
+
+  .side .chat {
+    height: 40dvh;
+  }
+
+  .modal {
+    max-width: calc(100vw - 16px);
+    max-height: calc(100dvh - 16px);
+    overflow: auto;
+  }
+}
