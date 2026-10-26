@@ -7,8 +7,9 @@ import { RESOURCES, type Action, type GameState, type Phase, type PlayerId } fro
 
 type TimerBucket = 'setup' | 'turn' | 'robber' | 'discard' | 'quick';
 
-const SHARE_OF_TURN: Record<TimerBucket, { ratio: number; floor: number }> = {
-  setup: { ratio: 1 / 2, floor: 20 },
+const SETUP_SECONDS = 60;
+
+const SHARE_OF_TURN: Record<Exclude<TimerBucket, 'setup'>, { ratio: number; floor: number }> = {
   turn: { ratio: 1, floor: 0 },
   robber: { ratio: 1 / 3, floor: 15 },
   discard: { ratio: 1 / 2, floor: 15 },
@@ -45,6 +46,7 @@ export function turnSeconds(state: GameState): number | null {
   const turn = state.settings.turnTimer;
   const bucket = BUCKET[state.phase.kind];
   if (turn === 'off' || bucket === null) return null;
+  if (bucket === 'setup') return SETUP_SECONDS;
   const { ratio, floor } = SHARE_OF_TURN[bucket];
   return Math.max(floor, Math.round(turn * ratio));
 }

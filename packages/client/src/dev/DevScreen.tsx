@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react';
-import { placementHints, type ChatMessage, type ClientMessage, type GameView, type Phase, type VertexId } from '@hexlands/engine';
+import { CARDS, placementHints, type Card, type ChatMessage, type ClientMessage, type GameView, type Hand, type Phase, type VertexId } from '@hexlands/engine';
 import { GameScreen } from '../game/GameScreen';
 import { Lobby } from '../lobby/Lobby';
 import { Toast } from '../ui/Toast';
-import { CK_VERTICES, ckFixtureView, FIXTURE_PEOPLE, fixtureHints, fixtureRoom, fixtureView } from './fixture';
+import { CK_VERTICES, ckFixtureView, endFixtureView, FIXTURE_PEOPLE, fixtureHints, fixtureRoom, fixtureView, type EndFixtureSize } from './fixture';
 
 const { YOU, MIRA, TOBIAS, JUN } = FIXTURE_PEOPLE;
 const TURN_SECONDS = 87;
@@ -61,13 +61,37 @@ function describe(msg: ClientMessage): string {
   return msg.type === 'action' ? `action: ${JSON.stringify(msg.action)}` : `sent: ${msg.type}`;
 }
 
-function pickView(screen: string, phaseName: string, turn: number | null): { view: GameView; ck: boolean } {
+const END_SIZES: readonly EndFixtureSize[] = [3, 4, 5, 6];
+
+function endSize(raw: string | null): EndFixtureSize {
+  return END_SIZES.find((n) => String(n) === raw) ?? 4;
+}
+
+function pickView(screen: string, phaseName: string, turn: number | null, params: URLSearchParams): { view: GameView; ck: boolean } {
+  if (screen === 'end') {
+    const ck = params.get('expansion') === 'ck';
+    return { view: endFixtureView(ck ? 'ck' : 'base', endSize(params.get('players'))), ck };
+  }
   if (screen === 'ck') {
     const entry = CK_PHASES[phaseName] ?? CK_PHASES.main!;
     return { view: ckFixtureView(entry.phase, turn ?? entry.turn ?? 0), ck: true };
   }
-  const phase = screen === 'end' ? PHASES.gameOver! : PHASES[phaseName] ?? PHASES.main!;
+  const phase = PHASES[phaseName] ?? PHASES.main!;
   return { view: fixtureView(phase, turn ?? 0), ck: false };
+}
+
+function parseHand(spec: string): Hand {
+  const counts = new Map(spec.split(',').map((part) => part.split(':') as [string, string]));
+  return Object.fromEntries(CARDS.map((card: Card) => [card, Number(counts.get(card) ?? 0)])) as Hand;
+}
+
+function withHandParam(picked: { view: GameView; ck: boolean }, params: URLSearchParams): { view: GameView; ck: boolean } {
+  const spec = params.get('hand');
+  if (!spec) return picked;
+  const hand = parseHand(spec);
+  const cardCount = CARDS.reduce((sum, card) => sum + hand[card], 0);
+  const players = picked.view.players.map((p) => (p.id === picked.view.you ? { ...p, hand, cardCount } : p));
+  return { ...picked, view: { ...picked.view, players } };
 }
 
 export default function DevScreen({ screen }: { screen: string }) {
@@ -78,7 +102,8 @@ export default function DevScreen({ screen }: { screen: string }) {
 
   const phaseName = params.get('phase') ?? 'main';
   const turn = params.has('turn') ? Number(params.get('turn')) : null;
-  const { view, ck } = useMemo(() => pickView(screen, phaseName, turn), [screen, phaseName, turn]);
+  const search = window.location.search;
+  const { view, ck } = useMemo(() => withHandParam(pickView(screen, phaseName, turn, new URLSearchParams(search)), new URLSearchParams(search)), [screen, phaseName, turn, search]);
   if (screen === 'lobby') {
     const room = fixtureRoom(params.has('guest') ? MIRA : YOU);
     return (
@@ -90,7 +115,8 @@ export default function DevScreen({ screen }: { screen: string }) {
   }
 
   const room = fixtureRoom(YOU);
-  const seats = [...room.seats, { id: JUN, name: 'Jun', color: 'white' as const, connected: true }];
+  const seated = new Set(room.seats.map((s) => s.id));
+  const seats = [...room.seats, ...view.players.filter((p) => !seated.has(p.id)).map((p) => ({ id: p.id, name: p.name, color: p.color, connected: true }))];
   return (
     <>
       <GameScreen view={view} turnDeadline={deadline} chat={CHAT} seats={seats} hostId={YOU} send={send} hintsFor={ck ? placementHints : fixtureHints} />

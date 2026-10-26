@@ -3,20 +3,41 @@ import { CardIcon } from '../ui/CardIcon';
 import { CARD_COLOR, CARD_LABEL } from '../ui/palette';
 import { DEV_LABEL } from './describe';
 
-export function ResourceCard({ card, count, dim = false }: { card: Card; count: number; dim?: boolean }) {
+function ResourceStack({ card, count }: { card: Card; count: number }) {
+  const label = CARD_LABEL[card];
+  if (count === 0) {
+    return (
+      <div className="res-stack" role="listitem" aria-label={`No ${label}`}>
+        <div className="res-card empty" data-card={card} style={{ '--card': CARD_COLOR[card] }} title={`${label}: none`}>
+          <div className="res-face">
+            <CardIcon card={card} size={26} />
+          </div>
+        </div>
+      </div>
+    );
+  }
   return (
-    <div className={`res-card${count === 0 || dim ? ' empty' : ''}`} style={{ '--card': CARD_COLOR[card] }} title={CARD_LABEL[card]}>
-      <CardIcon card={card} size={30} />
-      <span className="res-count">{count}</span>
+    <div className="res-stack" role="listitem" aria-label={`${count} ${label}`}>
+      {Array.from({ length: count }, (_, i) => (
+        <div key={i} className="res-card" data-card={card} style={{ '--card': CARD_COLOR[card] }} title={`${label}: ${count}`}>
+          <div className="res-face">
+            <span className="res-corner">
+              <CardIcon card={card} size={12} />
+            </span>
+            <CardIcon card={card} size={26} />
+            {i === count - 1 && count > 1 && <span className="res-count">{count}</span>}
+          </div>
+        </div>
+      ))}
     </div>
   );
 }
 
 export function ResourceHand({ hand, cards, warn }: { hand: HandCounts; cards: readonly Card[]; warn: string | null }) {
   return (
-    <div className={`res-hand${warn ? ' over-limit' : ''}`} title={warn ?? undefined}>
+    <div className={`res-hand${warn ? ' over-limit' : ''}`} role="list" aria-label="Your cards" title={warn ?? undefined}>
       {cards.map((card) => (
-        <ResourceCard key={card} card={card} count={hand[card]} />
+        <ResourceStack key={card} card={card} count={hand[card]} />
       ))}
     </div>
   );

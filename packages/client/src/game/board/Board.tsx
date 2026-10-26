@@ -17,12 +17,14 @@ import type { BoardIntent, BoardTarget, VertexGhost } from '../target';
 import { Knight, Merchant, Metropolis, PickRing, Wall } from './CkPieces';
 import { City, NumberToken, PortMarker, Road, Robber, Settlement } from './Pieces';
 import { TerrainArt } from './TerrainArt';
+import { useBoardZoom } from './useBoardZoom';
+import { isUnzoomed, MAX_SCALE, type Box } from './zoom';
 
 const S = 100;
-const PORT_OFFSET = 0.62;
+const PORT_OFFSET = 0.5;
 const MARGIN = 1.75;
-const ROBBER_OFFSET = { x: -38, y: -6 };
-const MERCHANT_OFFSET = { x: 40, y: -10 };
+const ROBBER_OFFSET = { x: -52, y: -6 };
+const MERCHANT_OFFSET = { x: 54, y: -10 };
 
 const scale = (p: Point): Point => ({ x: p.x * S, y: p.y * S });
 
@@ -33,14 +35,16 @@ function hexPoints(center: Point, size = 1): string {
   }).join(' ');
 }
 
-function viewBox(topo: Topology): string {
+function boardBox(topo: Topology): Box {
   const xs = topo.tileCenters.map((c) => c.x * S);
   const ys = topo.tileCenters.map((c) => c.y * S);
   const m = MARGIN * S;
-  const minX = Math.min(...xs) - m;
-  const minY = Math.min(...ys) - m;
-  return `${minX} ${minY} ${Math.max(...xs) + m - minX} ${Math.max(...ys) + m - minY}`;
+  const x = Math.min(...xs) - m;
+  const y = Math.min(...ys) - m;
+  return { x, y, w: Math.max(...xs) + m - x, h: Math.max(...ys) + m - y };
 }
+
+const boardIdentity = (view: GameView) => `${view.board.layout}:${view.board.tiles.map((t) => `${t.terrain}${t.token ?? ''}`).join(',')}`;
 
 function portPlacement(topo: Topology, edge: number) {
   const [a, b] = topo.edgeVertices[edge]!;
@@ -107,83 +111,109 @@ export function Board({ view, target, myColor, onIntent }: BoardProps) {
   const merchantColor = merchant ? view.players.find((p) => p.id === merchant.owner)?.color ?? 'white' : null;
   const colorOf = new Map(view.players.map((p) => [p.id, p.color]));
   const layerProps = { topo, centerOf, target, hover, setHover, ghost, own, onIntent };
+  const box = useMemo(() => boardBox(topo), [topo]);
+  const zoom = useBoardZoom(box, boardIdentity(view));
+  const svgClass = `${isUnzoomed(zoom.view) ? '' : 'zoomed'}${zoom.dragging ? ' dragging' : ''}`;
 
   return (
-    <svg className="board" viewBox={viewBox(topo)} preserveAspectRatio="xMidYMid meet" onMouseLeave={() => setHover(null)}>
-      <defs>
-        <filter id="tile-shadow" x="-20%" y="-20%" width="140%" height="140%">
-          <feDropShadow dx="0" dy="4" stdDeviation="4" floodColor="#0b2a3c" floodOpacity="0.45" />
-        </filter>
-      </defs>
+    <div className="board">
+      <svg
+        {...zoom.svgProps}
+        className={svgClass}
+        viewBox={`${box.x} ${box.y} ${box.w} ${box.h}`}
+        preserveAspectRatio="xMidYMid meet"
+        onMouseLeave={() => setHover(null)}
+      >
+        <defs>
+          <filter id="tile-shadow" x="-20%" y="-20%" width="140%" height="140%">
+            <feDropShadow dx="0" dy="4" stdDeviation="4" floodColor="#0b2a3c" floodOpacity="0.45" />
+          </filter>
+        </defs>
 
-      <g className="sea-rim">
-        {view.board.tiles.map((t) => (
-          <polygon key={t.id} points={hexPoints(centerOf(t.id), 1.22)} fill="#e7d3a1" />
-        ))}
-      </g>
+        <g className="board-view" transform={`translate(${zoom.view.x} ${zoom.view.y}) scale(${zoom.view.scale})`}>
+          <g className="sea-rim">
+            {view.board.tiles.map((t) => (
+              <polygon key={t.id} points={hexPoints(centerOf(t.id), 1.22)} fill="#e7d3a1" />
+            ))}
+          </g>
 
-      {view.board.ports.map((port) => {
-        const { at, anchors } = portPlacement(topo, port.edge);
-        return <PortMarker key={port.edge} at={at} anchors={anchors} kind={port.kind} />;
-      })}
+          {view.board.ports.map((port) => {
+            const { at, anchors } = portPlacement(topo, port.edge);
+            return <PortMarker key={port.edge} at={at} anchors={anchors} kind={port.kind} />;
+          })}
 
-      <g filter="url(#tile-shadow)">
-        {view.board.tiles.map((t) => {
-          const c = centerOf(t.id);
-          const fill = TERRAIN_FILL[t.terrain];
-          return (
-            <g key={t.id}>
-              <polygon points={hexPoints(c)} fill={fill.base} stroke="#f1e2bb" strokeWidth={5} strokeLinejoin="round" />
-              <polygon points={hexPoints(c, 0.86)} fill="none" stroke={fill.light} strokeOpacity={0.5} strokeWidth={2} />
-              <g transform={`translate(${c.x} ${c.y})`}>
-                <TerrainArt terrain={t.terrain} />
-              </g>
-            </g>
-          );
-        })}
-      </g>
+          <g filter="url(#tile-shadow)">
+            {view.board.tiles.map((t) => {
+              const c = centerOf(t.id);
+              const fill = TERRAIN_FILL[t.terrain];
+              return (
+                <g key={t.id}>
+                  <polygon points={hexPoints(c)} fill={fill.base} stroke="#f1e2bb" strokeWidth={5} strokeLinejoin="round" />
+                  <polygon points={hexPoints(c, 0.86)} fill="none" stroke={fill.light} strokeOpacity={0.5} strokeWidth={2} />
+                  <g transform={`translate(${c.x} ${c.y})`}>
+                    <TerrainArt terrain={t.terrain} />
+                  </g>
+                </g>
+              );
+            })}
+          </g>
 
-      {view.board.tiles.map((t) =>
-        t.token === null ? null : (
-          <NumberToken key={t.id} at={centerOf(t.id)} value={t.token} hot={t.token === rolled} />
-        ),
-      )}
+          {view.board.tiles.map((t) =>
+            t.token === null ? null : (
+              <NumberToken key={t.id} at={centerOf(t.id)} value={t.token} hot={t.token === rolled} />
+            ),
+          )}
 
-      {robberTile && (
-        <Robber
-          at={(() => {
-            const c = centerOf(robberTile.id);
-            return robberTile.token === null ? c : { x: c.x + ROBBER_OFFSET.x, y: c.y + ROBBER_OFFSET.y };
-          })()}
-        />
-      )}
+          {robberTile && (
+            <Robber
+              at={(() => {
+                const c = centerOf(robberTile.id);
+                return robberTile.token === null ? c : { x: c.x + ROBBER_OFFSET.x, y: c.y + ROBBER_OFFSET.y };
+              })()}
+            />
+          )}
 
-      {merchant && merchantColor && (
-        <Merchant at={{ x: centerOf(merchant.tile).x + MERCHANT_OFFSET.x, y: centerOf(merchant.tile).y + MERCHANT_OFFSET.y }} fill={PLAYER_HEX[merchantColor]} />
-      )}
+          {merchant && merchantColor && (
+            <Merchant at={{ x: centerOf(merchant.tile).x + MERCHANT_OFFSET.x, y: centerOf(merchant.tile).y + MERCHANT_OFFSET.y }} fill={PLAYER_HEX[merchantColor]} />
+          )}
 
-      {target.kind === 'tile' && <TargetLayer {...layerProps} />}
+          {target.kind === 'tile' && <TargetLayer {...layerProps} />}
 
-      {[...own.edge].map(([e, color]) => {
-        const [a, b] = topo.edgeVertices[e]!;
-        return <Road key={e} from={scale(topo.vertexPositions[a]!)} to={scale(topo.vertexPositions[b]!)} fill={PLAYER_HEX[color]} />;
-      })}
+          {[...own.edge].map(([e, color]) => {
+            const [a, b] = topo.edgeVertices[e]!;
+            return <Road key={e} from={scale(topo.vertexPositions[a]!)} to={scale(topo.vertexPositions[b]!)} fill={PLAYER_HEX[color]} />;
+          })}
 
-      {[...own.vertex].map(([v, b]) => (b.walled ? <Wall key={`wall-${v}`} at={scale(topo.vertexPositions[v]!)} /> : null))}
+          {[...own.vertex].map(([v, b]) => (b.walled ? <Wall key={`wall-${v}`} at={scale(topo.vertexPositions[v]!)} /> : null))}
 
-      {[...own.vertex].map(([v, b]) => {
-        const at = scale(topo.vertexPositions[v]!);
-        const fill = PLAYER_HEX[b.color];
-        if (b.kind === 'metropolis') return <Metropolis key={v} at={at} fill={fill} track={b.track} />;
-        return b.kind === 'city' ? <City key={v} at={at} fill={fill} /> : <Settlement key={v} at={at} fill={fill} />;
-      })}
+          {[...own.vertex].map(([v, b]) => {
+            const at = scale(topo.vertexPositions[v]!);
+            const fill = PLAYER_HEX[b.color];
+            if (b.kind === 'metropolis') return <Metropolis key={v} at={at} fill={fill} track={b.track} />;
+            return b.kind === 'city' ? <City key={v} at={at} fill={fill} /> : <Settlement key={v} at={at} fill={fill} />;
+          })}
 
-      {own.knights.map((k) => (
-        <Knight key={`knight-${k.vertex}`} at={scale(topo.vertexPositions[k.vertex]!)} fill={PLAYER_HEX[colorOf.get(k.owner) ?? 'white']} level={k.level} active={k.active} />
-      ))}
+          {own.knights.map((k) => (
+            <Knight key={`knight-${k.vertex}`} at={scale(topo.vertexPositions[k.vertex]!)} fill={PLAYER_HEX[colorOf.get(k.owner) ?? 'white']} level={k.level} active={k.active} />
+          ))}
 
-      {target.kind !== 'tile' && <TargetLayer {...layerProps} />}
-    </svg>
+          {target.kind !== 'tile' && <TargetLayer {...layerProps} />}
+        </g>
+      </svg>
+      <div className="board-zoom">
+        <button type="button" aria-label="Zoom in" title="Zoom in" disabled={zoom.view.scale >= MAX_SCALE} onClick={zoom.zoomIn}>
+          +
+        </button>
+        <button type="button" aria-label="Zoom out" title="Zoom out" disabled={isUnzoomed(zoom.view)} onClick={zoom.zoomOut}>
+          −
+        </button>
+        <button type="button" aria-label="Reset view" title="Reset view" disabled={isUnzoomed(zoom.view)} onClick={zoom.reset}>
+          <svg width={14} height={14} viewBox="0 0 14 14" aria-hidden="true">
+            <path d="M1.5 5V1.5H5M9 1.5h3.5V5M12.5 9v3.5H9M5 12.5H1.5V9" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </button>
+      </div>
+    </div>
   );
 }
 
@@ -298,9 +328,9 @@ function TargetLayer({
                 ) : target.ghost === 'pick' ? (
                   <PickRing at={at} selected={false} />
                 ) : (
-                  <circle cx={at.x} cy={at.y} r={9} className="target-vertex-mark" />
+                  <circle cx={at.x} cy={at.y} r={11} className="target-vertex-mark" />
                 )}
-                <circle cx={at.x} cy={at.y} r={22} className="target-hit" />
+                <circle cx={at.x} cy={at.y} r={26} className="target-hit" />
               </g>
             );
           })}

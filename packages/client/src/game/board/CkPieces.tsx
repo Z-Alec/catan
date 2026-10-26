@@ -1,8 +1,8 @@
 import type { ImprovementTrack, KnightLevel, Point } from '@hexlands/engine';
 import { TRACK_COLOR } from '../ck/progressCards';
+import { PIECE_SCALE } from './Pieces';
 
 const OUTLINE = '#1f1a14';
-const PIECE_SCALE = 1.45;
 const STONE = '#b9ad94';
 const STONE_DARK = '#6f6450';
 
@@ -48,7 +48,7 @@ export function Knight({ at, fill, level, active, ghost = false }: { at: Point; 
 
 export function Merchant({ at, fill }: { at: Point; fill: string }) {
   return (
-    <g transform={`translate(${at.x} ${at.y}) scale(1.35)`} pointerEvents="none" className="piece merchant">
+    <g transform={`translate(${at.x} ${at.y}) scale(${PIECE_SCALE})`} pointerEvents="none" className="piece merchant">
       <ellipse cx={0} cy={14} rx={15} ry={4} fill="rgba(0,0,0,0.3)" />
       <path d="M-16 12L0 -14L16 12Z" fill="#f1e4c6" stroke={OUTLINE} strokeWidth={2} strokeLinejoin="round" />
       <path d="M-16 12L-8 12L0 -14Z" fill={fill} stroke={OUTLINE} strokeWidth={1.4} strokeLinejoin="round" />
@@ -62,8 +62,8 @@ export function Merchant({ at, fill }: { at: Point; fill: string }) {
 export function PickRing({ at, selected }: { at: Point; selected: boolean }) {
   return (
     <g transform={`translate(${at.x} ${at.y})`} className={`pick-ring${selected ? ' selected' : ''}`}>
-      <circle r={30} fill="none" stroke={selected ? '#f2b33d' : '#ffffff'} strokeWidth={5} />
-      <circle r={30} fill="none" stroke={OUTLINE} strokeWidth={1.5} strokeDasharray="5 4" />
+      <circle r={36} fill="none" stroke={selected ? '#f2b33d' : '#ffffff'} strokeWidth={6} />
+      <circle r={36} fill="none" stroke={OUTLINE} strokeWidth={1.5} strokeDasharray="5 4" />
     </g>
   );
 }

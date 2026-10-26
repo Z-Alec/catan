@@ -117,7 +117,7 @@ export function SettingsPanel({ settings, editable, onChange }: { settings: Sett
         <Row label="Points to win">
           <Stepper value={settings.vpToWin} min={MIN_VP_TO_WIN} max={MAX_VP_TO_WIN} disabled={locked} onChange={(vpToWin) => onChange({ vpToWin })} />
         </Row>
-        <Row label="Turn timer" help="Time for each turn; setup, discards and the robber scale with it">
+        <Row label="Turn timer" help="Time for each turn; discards and the robber scale with it. Starting placements always get 1 min">
           <Segmented value={settings.turnTimer} options={TIMERS} disabled={locked} onChange={(turnTimer) => onChange({ turnTimer })} />
         </Row>
         <Row label="Discard limit" help="Hands above this lose half on a 7">

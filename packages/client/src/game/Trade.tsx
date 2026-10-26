@@ -97,6 +97,10 @@ export function TradeComposer({
         </button>
       </header>
       <div className="trade-side">
+        <span className="trade-label">You get</span>
+        <CounterRow value={mode.want} cards={cards} max={mode.tab === 'bank' ? bankMax : undefined} onChange={change('want')} />
+      </div>
+      <div className="trade-side">
         <span className="trade-label">You give</span>
         <CounterRow
           value={mode.give}
@@ -106,10 +110,6 @@ export function TradeComposer({
           onChange={change('give')}
           note={mode.tab === 'bank' ? (card) => `${ratios[card]}:1` : undefined}
         />
-      </div>
-      <div className="trade-side">
-        <span className="trade-label">You get</span>
-        <CounterRow value={mode.want} cards={cards} max={mode.tab === 'bank' ? bankMax : undefined} onChange={change('want')} />
       </div>
       <footer>
         <span className="muted">
@@ -141,9 +141,10 @@ function OwnOffer({ offer, others, countered, people, onAct }: { offer: TradeOff
         </button>
       </header>
       <div className="offer-body">
-        <Bundle cards={offer.give} />
-        <span className="arrow">→</span>
+        <span className="offer-caption">You get</span>
         <Bundle cards={offer.want} />
+        <span className="offer-caption">You give</span>
+        <Bundle cards={offer.give} />
       </div>
       <ul className="reply-list">
         {askedOf.map((pid) => {

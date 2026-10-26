@@ -1,5 +1,6 @@
 import { TRACKS, type GameView } from '@hexlands/engine';
 import { CardIcon } from '../ui/CardIcon';
+import { CARD_LABEL } from '../ui/palette';
 import { TRACK_COLOR, TRACK_LABEL } from './ck/progressCards';
 import { cardsInPlay } from './rules';
 
@@ -10,7 +11,7 @@ export function BankPanel({ view }: { view: GameView }) {
       <span className="bank-title">Bank</span>
       {view.bank ? (
         cardsInPlay(view).map((r) => (
-          <span key={r} className="bank-item" title={r}>
+          <span key={r} className="bank-item" title={CARD_LABEL[r]}>
             <CardIcon card={r} size={16} />
             {view.bank?.[r]}
           </span>

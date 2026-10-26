@@ -1,10 +1,11 @@
 import type { Point, PortKind } from '@hexlands/engine';
-import { CardGlyph } from '../../ui/CardIcon';
+import { PlacedGlyph } from '../../ui/CardIcon';
 import { PORT_COLOR } from '../../ui/palette';
 import { pips } from '../rules';
 
 const OUTLINE = '#1f1a14';
-const PIECE_SCALE = 1.45;
+export const PIECE_SCALE = 1.7;
+const ROBBER_SCALE = 2;
 
 export function Settlement({ at, fill, ghost = false }: { at: Point; fill: string; ghost?: boolean }) {
   return (
@@ -39,15 +40,15 @@ export function Road({ from, to, fill, ghost = false }: { from: Point; to: Point
   const by = to.y + (from.y - to.y) * inset;
   return (
     <g opacity={ghost ? 0.7 : 1} className="piece">
-      <line x1={ax} y1={ay} x2={bx} y2={by} stroke={OUTLINE} strokeWidth={14} strokeLinecap="round" />
-      <line x1={ax} y1={ay} x2={bx} y2={by} stroke={fill} strokeWidth={9} strokeLinecap="round" />
+      <line x1={ax} y1={ay} x2={bx} y2={by} stroke={OUTLINE} strokeWidth={17} strokeLinecap="round" />
+      <line x1={ax} y1={ay} x2={bx} y2={by} stroke={fill} strokeWidth={11} strokeLinecap="round" />
     </g>
   );
 }
 
 export function Robber({ at }: { at: Point }) {
   return (
-    <g transform={`translate(${at.x} ${at.y}) scale(1.5)`} pointerEvents="none" className="robber">
+    <g transform={`translate(${at.x} ${at.y}) scale(${ROBBER_SCALE})`} pointerEvents="none" className="robber">
       <ellipse cx={0} cy={16} rx={13} ry={4} fill="rgba(0,0,0,0.3)" />
       <path d="M-11 16C-11 4-7-2 0-2S11 4 11 16Z" fill="#3b3540" stroke={OUTLINE} strokeWidth={2} />
       <circle cx={0} cy={-10} r={8} fill="#3b3540" stroke={OUTLINE} strokeWidth={2} />
@@ -60,17 +61,17 @@ export function NumberToken({ at, value, hot }: { at: Point; value: number; hot:
   const count = pips(value);
   const red = value === 6 || value === 8;
   const ink = red ? '#c0322b' : '#2b2118';
-  const dotGap = 5;
+  const dotGap = 6.4;
   return (
     <g transform={`translate(${at.x} ${at.y})`} pointerEvents="none">
-      {hot && <circle r={30} fill="none" stroke="#fff6c8" strokeWidth={5} className="token-hot" />}
-      <circle r={24} fill="#f6efdc" stroke="#7a6a4c" strokeWidth={1.5} />
-      <circle r={20.5} fill="none" stroke="#e3d6b6" strokeWidth={1} />
-      <text y={6} textAnchor="middle" fontSize={red ? 22 : 20} fontWeight={800} fill={ink} className="token-number">
+      {hot && <circle r={38} fill="none" stroke="#fff6c8" strokeWidth={6} className="token-hot" />}
+      <circle r={31} fill="#f6efdc" stroke="#7a6a4c" strokeWidth={2} />
+      <circle r={27} fill="none" stroke="#e3d6b6" strokeWidth={1.2} />
+      <text y={8} textAnchor="middle" fontSize={red ? 31 : 28} fontWeight={800} fill={ink} className="token-number">
         {value}
       </text>
       {Array.from({ length: count }, (_, i) => (
-        <circle key={i} cx={(i - (count - 1) / 2) * dotGap} cy={14} r={1.7} fill={ink} />
+        <circle key={i} cx={(i - (count - 1) / 2) * dotGap} cy={19} r={2.5} fill={ink} />
       ))}
     </g>
   );
@@ -89,23 +90,23 @@ export function PortMarker({
     <g pointerEvents="none">
       {anchors.map((a, i) => (
         <g key={i}>
-          <line x1={a.x} y1={a.y} x2={at.x} y2={at.y} stroke="#4a331a" strokeWidth={9} strokeLinecap="round" />
-          <line x1={a.x} y1={a.y} x2={at.x} y2={at.y} stroke="#b48553" strokeWidth={5} strokeLinecap="round" strokeDasharray="7 3" />
+          <line x1={a.x} y1={a.y} x2={at.x} y2={at.y} stroke="#4a331a" strokeWidth={10} strokeLinecap="round" />
+          <line x1={a.x} y1={a.y} x2={at.x} y2={at.y} stroke="#b48553" strokeWidth={6} strokeLinecap="round" strokeDasharray="7 3" />
         </g>
       ))}
       <g transform={`translate(${at.x} ${at.y})`}>
-        <circle r={27} fill="#fbf4e2" stroke="#4a331a" strokeWidth={3} />
+        <circle r={34} fill="#fbf4e2" stroke="#4a331a" strokeWidth={3.5} />
         {kind === 'any' ? (
-          <text y={7} textAnchor="middle" fontSize={20} fontWeight={900} fill="#3b2b18">
+          <text y={9} textAnchor="middle" fontSize={25} fontWeight={900} fill="#3b2b18">
             3:1
           </text>
         ) : (
           <>
-            <circle r={21} fill={PORT_COLOR[kind]} opacity={0.35} />
-            <g transform="translate(-12.5 -21) scale(1.05)">
-              <CardGlyph card={kind} />
+            <circle r={28.5} fill={PORT_COLOR[kind]} opacity={0.35} />
+            <g transform="translate(0 -8)">
+              <PlacedGlyph card={kind} size={34} />
             </g>
-            <text y={18} textAnchor="middle" fontSize={13} fontWeight={900} fill="#3b2b18">
+            <text y={25} textAnchor="middle" fontSize={15} fontWeight={900} fill="#3b2b18">
               2:1
             </text>
           </>

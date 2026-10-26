@@ -1,10 +1,11 @@
-import { RESOURCES, type Card, type CardBundle } from '@hexlands/engine';
+import type { Card, CardBundle } from '@hexlands/engine';
 import { CardIcon } from '../ui/CardIcon';
 import { CARD_COLOR, CARD_LABEL } from '../ui/palette';
+import { RESOURCE_DISPLAY_ORDER } from './rules';
 
 export function CounterRow({
   value,
-  cards = RESOURCES,
+  cards = RESOURCE_DISPLAY_ORDER,
   max,
   step = 1,
   onChange,
@@ -43,7 +44,7 @@ export function CounterRow({
 }
 
 export function ResourceChoice({
-  cards = RESOURCES,
+  cards = RESOURCE_DISPLAY_ORDER,
   onPick,
   disabled,
 }: {

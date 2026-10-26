@@ -77,16 +77,23 @@ describe('turn timer', () => {
     expect(turnSeconds({ ...state, phase: { kind: 'gameOver', winner: current(state) } })).toBeNull();
   });
 
-  it('gives the main turn the preset and derives the other phases from it', () => {
-    const at = (turnTimer: TurnTimer, phase: Phase) => turnSeconds({ ...emptyMainPhase(3, 1, { turnTimer }), phase });
-    const setup: Phase = { kind: 'setup', round: 1, step: 'settlement', lastVertex: null };
+  const secondsAt = (turnTimer: TurnTimer, phase: Phase) => turnSeconds({ ...emptyMainPhase(3, 1, { turnTimer }), phase });
+
+  it('gives the main turn the preset and derives discards from it', () => {
     const discard: Phase = { kind: 'discard', pending: {}, then: { kind: 'main' } };
-    expect(at(60, { kind: 'main' })).toBe(60);
-    expect(at(120, { kind: 'preRoll' })).toBe(120);
-    expect(at(60, setup)).toBe(30);
-    expect(at(120, discard)).toBe(60);
-    expect(at(15, discard)).toBe(15);
-    expect(at(15, setup)).toBe(20);
+    expect(secondsAt(60, { kind: 'main' })).toBe(60);
+    expect(secondsAt(120, { kind: 'preRoll' })).toBe(120);
+    expect(secondsAt(120, discard)).toBe(60);
+    expect(secondsAt(15, discard)).toBe(15);
+  });
+
+  it('gives every initial placement a full minute whatever the preset', () => {
+    const settlement: Phase = { kind: 'setup', round: 1, step: 'settlement', lastVertex: null };
+    const road: Phase = { kind: 'setup', round: 2, step: 'road', lastVertex: null };
+    for (const turnTimer of [15, 30, 60, 120] as const) {
+      expect(secondsAt(turnTimer, settlement)).toBe(60);
+      expect(secondsAt(turnTimer, road)).toBe(60);
+    }
   });
 });
 

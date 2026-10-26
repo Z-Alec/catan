@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { INCOME_SOURCES, TRACKS, type GameView, type IncomeSource, type PlayerId, type PublicPlayer, type Stats } from '@hexlands/engine';
+import { INCOME_SOURCES, TRACKS, type Expansion, type GameView, type IncomeSource, type PlayerId, type PublicPlayer, type Stats } from '@hexlands/engine';
 import { navigate } from '../router';
 import { CardIcon } from '../ui/CardIcon';
 import { PLAYER_HEX } from '../ui/palette';
@@ -104,8 +104,114 @@ function RollChart({ rolls }: { rolls: Stats['rolls'] }) {
   );
 }
 
-function statFor<T>(record: Record<PlayerId, T> | undefined, id: PlayerId): T | undefined {
-  return record?.[id];
+interface OverviewColumn {
+  label: string;
+  title: string;
+  only?: Expansion;
+  value: (player: PublicPlayer, view: GameView, stats: Stats | null) => number | null;
+  holds?: (player: PublicPlayer, view: GameView) => string | null;
+}
+
+const fromStats = (read: (stats: Stats, id: PlayerId) => number | undefined) => (player: PublicPlayer, _view: GameView, stats: Stats | null) =>
+  stats ? read(stats, player.id) ?? 0 : null;
+
+const totalIncome = (stats: Stats, id: PlayerId) => INCOME_SOURCES.reduce((sum, source) => sum + (stats.income[id]?.[source] ?? 0), 0);
+
+const OVERVIEW_COLUMNS: OverviewColumn[] = [
+  { label: 'VP', title: 'Victory points', value: (p) => p.vp ?? p.publicVp },
+  { label: 'Settlements', title: 'Settlements on the board', value: (p) => p.settlements.length },
+  { label: 'Cities', title: 'Cities on the board', value: (p) => p.cities.length },
+  { label: 'Roads', title: 'Roads built', value: (p) => p.roads.length },
+  {
+    label: 'Longest road',
+    title: 'Length of the longest road',
+    value: (p) => p.longestRoadLength,
+    holds: (p, view) => (view.longestRoad === p.id ? 'Holds Longest Road' : null),
+  },
+  { label: 'Dev cards', title: 'Development cards bought', only: 'base', value: fromStats((s, id) => s.devCardsBought[id]) },
+  {
+    label: 'Army',
+    title: 'Knights played',
+    only: 'base',
+    value: (p) => p.knightsPlayed,
+    holds: (p, view) => (view.largestArmy === p.id ? 'Holds Largest Army' : null),
+  },
+  { label: 'Progress', title: 'Progress cards played', only: 'ck', value: fromStats((s, id) => s.devCardsPlayed[id]) },
+  { label: 'Improvements', title: 'City improvement levels across all three tracks', only: 'ck', value: (p) => (p.ck ? TRACKS.reduce((sum, t) => sum + p.ck!.improvements[t], 0) : 0) },
+  { label: 'Metropolises', title: 'Metropolises owned', only: 'ck', value: (p, view) => TRACKS.filter((t) => view.ck?.metropolises[t]?.owner === p.id).length },
+  { label: 'Knights', title: 'Knights on the board', only: 'ck', value: (p) => p.ck?.knights.length ?? 0 },
+  { label: 'Defender', title: 'Defender of Hexlands points', only: 'ck', value: (p) => p.ck?.defenderPoints ?? 0 },
+  { label: 'Cards gained', title: 'Cards gained from every source', value: fromStats(totalIncome) },
+  { label: 'From dice', title: 'Cards gained from dice rolls', value: fromStats((s, id) => s.income[id]?.roll) },
+  { label: 'Stolen', title: 'Cards stolen from other players', value: fromStats((s, id) => s.income[id]?.steal) },
+  { label: 'Trades', title: 'Trades made with players or the bank', value: fromStats((s, id) => s.tradesMade[id]) },
+];
+
+function bestOf(values: (number | null)[]): number | null {
+  const known = values.filter((v): v is number => v !== null);
+  const top = Math.max(0, ...known);
+  return top > 0 ? top : null;
+}
+
+function standings(rows: Breakdown[], winner: PlayerId): { row: Breakdown; rank: number }[] {
+  const ordered = [...rows].sort((a, b) => Number(b.player.id === winner) - Number(a.player.id === winner) || b.total - a.total);
+  return ordered.map((row, i) => {
+    const firstTie = ordered.findIndex((other) => other.total === row.total && other.player.id !== winner);
+    return { row, rank: row.player.id === winner ? 1 : firstTie + 1 };
+  });
+}
+
+function OverviewTable({ view, rows, winner, stats }: { view: GameView; rows: Breakdown[]; winner: PlayerId; stats: Stats | null }) {
+  const columns = OVERVIEW_COLUMNS.filter((c) => !c.only || c.only === view.settings.expansion);
+  const ranked = standings(rows, winner);
+  const cells = ranked.map(({ row }) => columns.map((c) => c.value(row.player, view, stats)));
+  const best = columns.map((_, col) => bestOf(cells.map((r) => r[col] ?? null)));
+  return (
+    <table className="score-table overview-table">
+      <thead>
+        <tr>
+          <th className="rank" title="Rank">#</th>
+          <th>Player</th>
+          {columns.map((c) => (
+            <th key={c.label} className="num" title={c.title}>
+              {c.label}
+            </th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {ranked.map(({ row, rank }, r) => {
+          const isWinner = row.player.id === winner;
+          return (
+            <tr key={row.player.id} className={isWinner ? 'winner' : ''}>
+              <td className="rank">{rank}</td>
+              <td>
+                <span className="who">
+                  <Who player={row.player} />
+                  {isWinner && <span className="winner-badge">Winner</span>}
+                </span>
+              </td>
+              {columns.map((c, col) => {
+                const value = cells[r]![col] ?? null;
+                const held = c.holds?.(row.player, view) ?? null;
+                const isBest = value !== null && value === best[col];
+                const title = col === 0 ? row.parts.map((p) => `${p.label} ${p.vp}`).join(' · ') : held ?? undefined;
+                return (
+                  <td key={c.label} className={`num${isBest ? ' best' : ''}`} title={title}>
+                    {value ?? '–'}
+                    {held && <span className="held" aria-label={held} />}
+                  </td>
+                );
+              })}
+            </tr>
+          );
+        })}
+      </tbody>
+      <caption className="overview-legend">
+        Highlighted values lead their column. <span className="held" aria-hidden /> {view.settings.expansion === 'ck' ? 'holds Longest Road.' : 'holds Longest Road or Largest Army.'} Hover VP for the breakdown.
+      </caption>
+    </table>
+  );
 }
 
 function ResourcesTable({ view, players, stats }: { view: GameView; players: PublicPlayer[]; stats: Stats }) {
@@ -230,8 +336,8 @@ export function EndGame({
 }) {
   const [tab, setTab] = useState<Tab>('overview');
   const [peek, setPeek] = useState(false);
-  const rows = view.players.map((p) => breakdown(view, p)).sort((a, b) => b.total - a.total);
-  const ranked = rows.map((r) => r.player);
+  const rows = view.players.map((p) => breakdown(view, p));
+  const ranked = standings(rows, winner).map(({ row }) => row.player);
   const champion = view.players.find((p) => p.id === winner);
   const stats = view.stats;
   if (peek) {
@@ -270,37 +376,7 @@ export function EndGame({
           {tab === 'resources' && stats && <ResourcesTable view={view} players={ranked} stats={stats} />}
           {tab === 'income' && stats && <IncomeTable players={ranked} stats={stats} />}
           {tab === 'activity' && stats && <ActivityTable view={view} players={ranked} stats={stats} />}
-          {tab === 'overview' && (
-          <table className="score-table">
-            <thead>
-              <tr>
-                <th>Player</th>
-                <th>VP</th>
-                <th>Breakdown</th>
-                <th title="Resources gained">Gained</th>
-                <th title="Trades made">Trades</th>
-                <th title="Cards stolen">Steals</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map(({ player, total, parts }) => {
-                const gained = statFor(stats?.resourcesGained, player.id);
-                return (
-                  <tr key={player.id} className={player.id === winner ? 'winner' : ''}>
-                    <td>
-                      <span className="swatch" style={{ '--player': PLAYER_HEX[player.color] }} /> {player.name}
-                    </td>
-                    <td className="num">{total}</td>
-                    <td className="parts">{parts.map((p) => `${p.label} ${p.vp}`).join(' · ')}</td>
-                    <td className="num">{gained ? bundleSize(gained) : '–'}</td>
-                    <td className="num">{statFor(stats?.tradesMade, player.id) ?? '–'}</td>
-                    <td className="num">{statFor(stats?.income, player.id)?.steal ?? '–'}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-          )}
+          {tab === 'overview' && <OverviewTable view={view} rows={rows} winner={winner} stats={stats} />}
         </div>
         <footer className="modal-actions">
           <button type="button" className="btn" onClick={() => navigate('/')}>

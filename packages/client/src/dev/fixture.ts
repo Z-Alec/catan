@@ -366,3 +366,57 @@ export function ckFixtureView(phase: Phase = { kind: 'main' }, activeIndex = 0):
     log: CK_LOG,
   };
 }
+
+const PIA = pid('p-pia');
+const SAM = pid('p-sam');
+
+export type EndFixtureSize = 3 | 4 | 5 | 6;
+
+const EXTRA_PLAYERS: PublicPlayer[] = [
+  player(PIA, 'Pia', 'green', { settlements: [corner(0, 0), corner(2, 1)], cities: [corner(5, 3)], roads: [edgeOf(0, 0), edgeOf(0, 1), edgeOf(2, 1), edgeOf(5, 3)] }, {
+    knightsPlayed: 3,
+    longestRoadLength: 4,
+  }),
+  player(SAM, 'Samantha', 'purple', { settlements: [corner(18, 3)], cities: [corner(14, 2), corner(12, 4)], roads: [edgeOf(18, 3), edgeOf(14, 2)] }, {
+    knightsPlayed: 1,
+  }),
+];
+
+const EXTRA_STATS = {
+  resourcesGained: { [PIA]: { wool: 3, grain: 6, lumber: 2 }, [SAM]: { ore: 9, grain: 4 } },
+  income: { [PIA]: { roll: 11, steal: 3, trade: 1, cards: 0 }, [SAM]: { roll: 13, steal: 0, trade: 5, cards: 3 } },
+  tradesMade: { [PIA]: 1, [SAM]: 5 },
+  devCardsBought: { [PIA]: 4, [SAM]: 1 },
+  devCardsPlayed: { [PIA]: 3, [SAM]: 1 },
+};
+
+const END_VP: Record<'base' | 'ck', Record<PlayerId, number>> = {
+  base: { [YOU]: 10, [MIRA]: 4, [TOBIAS]: 5, [JUN]: 3, [PIA]: 8, [SAM]: 8 },
+  ck: { [YOU]: 13, [MIRA]: 4, [TOBIAS]: 8, [JUN]: 3, [PIA]: 9, [SAM]: 9 },
+};
+
+const CK_EXTRA: Record<PlayerId, PublicCkPlayer> = {
+  [PIA]: ckPlayer({ improvements: { trade: 3, politics: 2, science: 1 }, defenderPoints: 2, knights: [{ vertex: corner(0, 2), level: 3, active: true, activatedOnTurn: 8, promotedOnTurn: null }] }),
+  [SAM]: ckPlayer({ improvements: { trade: 1, politics: 4, science: 2 }, walls: [corner(14, 2)] }),
+};
+
+export function endFixtureView(expansion: 'base' | 'ck', size: EndFixtureSize): GameView {
+  const winner: Phase = { kind: 'gameOver', winner: YOU };
+  const base = expansion === 'ck' ? ckFixtureView(winner) : fixtureView(winner);
+  const extras = EXTRA_PLAYERS.map((p) => (expansion === 'ck' ? { ...p, knightsPlayed: 0, ck: CK_EXTRA[p.id]! } : p));
+  const players = [...base.players, ...extras].slice(0, size).map((p) => ({ ...p, vp: END_VP[expansion][p.id]! }));
+  const stats = base.stats!;
+  return {
+    ...base,
+    players,
+    order: players.map((p) => p.id),
+    stats: {
+      ...stats,
+      resourcesGained: { ...stats.resourcesGained, ...EXTRA_STATS.resourcesGained },
+      income: { ...stats.income, ...EXTRA_STATS.income },
+      tradesMade: { ...stats.tradesMade, ...EXTRA_STATS.tradesMade },
+      devCardsBought: { ...stats.devCardsBought, ...EXTRA_STATS.devCardsBought },
+      devCardsPlayed: { ...stats.devCardsPlayed, ...EXTRA_STATS.devCardsPlayed },
+    },
+  };
+}

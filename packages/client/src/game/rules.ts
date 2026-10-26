@@ -1,4 +1,7 @@
-import { addressees, CARDS, RESOURCES, type Card, type CardBundle, type GameView, type Hand, type PlayerId, type PublicPlayer } from '@hexlands/engine';
+import { addressees, CARDS, COMMODITIES, type Card, type CardBundle, type GameView, type Hand, type PlayerId, type PublicPlayer, type Resource } from '@hexlands/engine';
+
+export const RESOURCE_DISPLAY_ORDER = ['lumber', 'brick', 'wool', 'grain', 'ore'] as const satisfies readonly Resource[];
+export const CARD_DISPLAY_ORDER = [...RESOURCE_DISPLAY_ORDER, ...COMMODITIES] as const satisfies readonly Card[];
 
 export type BuildPiece = 'road' | 'settlement' | 'city' | 'wall' | 'knight';
 
@@ -12,7 +15,7 @@ export function bundleSize(bundle: CardBundle): number {
 }
 
 export function bundleEntries(bundle: CardBundle): [Card, number][] {
-  return CARDS.flatMap((card): [Card, number][] => {
+  return CARD_DISPLAY_ORDER.flatMap((card): [Card, number][] => {
     const n = bundle[card] ?? 0;
     return n > 0 ? [[card, n]] : [];
   });
@@ -47,7 +50,7 @@ export function isCk(view: GameView): boolean {
 }
 
 export function cardsInPlay(view: GameView): readonly Card[] {
-  return isCk(view) ? CARDS : RESOURCES;
+  return isCk(view) ? CARD_DISPLAY_ORDER : RESOURCE_DISPLAY_ORDER;
 }
 
 export function canBuildNow(view: GameView): boolean {
