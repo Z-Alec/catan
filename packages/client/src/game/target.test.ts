@@ -52,6 +52,25 @@ describe('board targets in Cities & Knights phases', () => {
     });
   });
 
+  it('lets you act straight from the map when no button is pressed', () => {
+    const { view, target } = targetFor(MAIN);
+    const hints = placementHints(view, YOU);
+    expect(target.kind).toBe('quick');
+    if (target.kind !== 'quick') return;
+    expect(target.roads).toEqual(hints.roads);
+    expect(target.pickRoad(hints.roads[0]!)).toEqual({ kind: 'action', action: { type: 'placeRoad', edge: hints.roads[0] } });
+    const knight = target.spots.find((s) => s.id === CK_VERTICES.KNIGHT_A)!;
+    const move = knight.options.find((o) => o.label === 'Move knight')!;
+    expect(move.intent).toEqual({ kind: 'ui', event: { type: 'knightMoveFrom', from: CK_VERTICES.KNIGHT_A } });
+    if (move.intent.kind !== 'ui') return;
+    expect(uiReducer(IDLE, move.intent.event)).toEqual({ kind: 'knightMove', from: CK_VERTICES.KNIGHT_A });
+  });
+
+  it('keeps the map quiet before the roll and on other turns', () => {
+    expect(targetFor({ kind: 'preRoll' }).target.kind).toBe('none');
+    expect(targetFor(MAIN, IDLE, 1).target.kind).toBe('none');
+  });
+
   it('routes progress card picks through the draft', () => {
     const { target } = targetFor(MAIN, { kind: 'progress', draft: { card: 'engineer' } });
     expect(target.kind).toBe('vertex');

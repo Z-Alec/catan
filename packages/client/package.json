@@ -8,6 +8,7 @@
     "build": "vite build"
   },
   "dependencies": {
+    "@fontsource/rubik": "^5.3.1",
     "@hexlands/engine": "*",
     "react": "^18.3.0",
     "react-dom": "^18.3.0"

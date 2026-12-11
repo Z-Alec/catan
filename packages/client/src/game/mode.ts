@@ -99,7 +99,7 @@ export function uiReducer(mode: UiMode, event: UiEvent): UiMode {
     case 'knightMove':
       return { kind: 'knightMove', from: null };
     case 'knightMoveFrom':
-      return mode.kind === 'knightMove' ? { kind: 'knightMove', from: event.from } : mode;
+      return { kind: 'knightMove', from: event.from };
     case 'progressDraft':
       return { kind: 'progress', draft: event.draft };
     case 'sync':

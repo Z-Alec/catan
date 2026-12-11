@@ -11,8 +11,10 @@
   --accent-ink: #2a1c05;
   --good: #4cb870;
   --bad: #e2574c;
-  --sea-1: #2f8fb8;
-  --sea-2: #165273;
+  --sea-1: #6cc9ea;
+  --sea-2: #2f93c6;
+  --sand: #ecdcb6;
+  --font-numbers: 'Rubik', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --radius: 10px;
   --shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
   color-scheme: dark;
@@ -637,6 +639,7 @@ input:focus {
   gap: 10px;
   padding: 10px;
   overflow: hidden;
+  background: var(--sand);
 }
 
 .players {
@@ -673,7 +676,7 @@ input:focus {
   background:
     radial-gradient(circle at 20% 15%, rgba(255, 255, 255, 0.06) 0 2px, transparent 3px) 0 0 / 46px 46px,
     radial-gradient(ellipse at 50% 45%, var(--sea-1), var(--sea-2) 75%);
-  box-shadow: inset 0 0 60px rgba(0, 0, 0, 0.35);
+  box-shadow: inset 0 0 60px rgba(8, 60, 95, 0.3);
 }
 
 .board {
@@ -854,8 +857,17 @@ input:focus {
 }
 
 
-.token-number {
-  font-family: Georgia, 'Times New Roman', serif;
+.token-number,
+.player-panel .vp,
+.player-panel .stat,
+.bank-item,
+.res-count,
+.dev-count,
+.action-badge,
+.counter-value,
+.bar-count {
+  font-family: var(--font-numbers);
+  font-variant-numeric: lining-nums tabular-nums;
 }
 
 .token-hot {
@@ -890,6 +902,36 @@ input:focus {
 
 .target-edge-mark {
   animation: pulse 1s ease-in-out infinite alternate;
+}
+
+.quick-menu {
+  position: fixed;
+  z-index: 20;
+  transform: translate(-50%, 14px);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 10px;
+  background: var(--panel);
+  border: 1px solid var(--line-2);
+  box-shadow: var(--shadow);
+}
+
+.quick-menu button {
+  height: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  text-align: left;
+  font-weight: 700;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.quick-menu button:hover {
+  background: var(--panel-3);
 }
 
 .target-tile {
@@ -2700,6 +2742,10 @@ kbd {
   }
   .progress-text small {
     display: none;
+  }
+  .progress-card:hover .progress-text small,
+  .progress-card:focus-within .progress-text small {
+    display: block;
   }
   .barbarian-step {
     width: 22px;

@@ -73,8 +73,8 @@ function takeFromEveryone(ctx: Ctx, card: Card, maxEach: number): void {
 
 function buildRoadsFree(ctx: Ctx): void {
   const roadsLeft = PIECE_LIMITS.roads - seat(ctx.s, ctx.actor).roads.length;
-  if (roadsLeft === 0 || legalPlacements(ctx.s, ctx.actor).roads.length === 0) fail('You have nowhere to build a road');
   ctx.s.phase = { kind: 'roadBuilding', remaining: Math.min(FREE_ROADS, roadsLeft), then: ctx.s.phase };
+  if (roadsLeft === 0 || legalPlacements(ctx.s, ctx.actor).roads.length === 0) fail('You have nowhere to build a road');
 }
 
 function isOpenRoad(ctx: Ctx, edge: EdgeId): boolean {

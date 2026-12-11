@@ -17,8 +17,20 @@ export type BoardIntent = { kind: 'action'; action: Action } | { kind: 'progress
 
 export type VertexGhost = 'settlement' | 'city' | 'wall' | 'knight' | 'metropolis' | 'pick';
 
+export interface QuickOption {
+  label: string;
+  ghost: VertexGhost;
+  intent: BoardIntent;
+}
+
+export interface QuickSpot {
+  id: VertexId;
+  options: QuickOption[];
+}
+
 export type BoardTarget =
   | { kind: 'none' }
+  | { kind: 'quick'; spots: QuickSpot[]; roads: EdgeId[]; pickRoad: (e: EdgeId) => BoardIntent }
   | { kind: 'vertex'; ids: VertexId[]; ghost: VertexGhost; selected: VertexId[]; pick: (v: VertexId) => BoardIntent }
   | { kind: 'edge'; ids: EdgeId[]; style: 'build' | 'pick'; pick: (e: EdgeId) => BoardIntent }
   | { kind: 'tile'; ids: TileId[]; selected: TileId[]; pick: (t: TileId) => BoardIntent };
@@ -99,6 +111,28 @@ function draftTarget(draft: ProgressDraft, view: GameView, me: PlayerId): BoardT
 
 const knightVertices = (moves: Partial<Record<VertexId, VertexId[]>>) => Object.keys(moves).map((v) => Number(v) as VertexId);
 
+function quickTarget(hints: PlacementHints): BoardTarget {
+  const spots = new Map<VertexId, QuickOption[]>();
+  const offer = (ids: readonly VertexId[], label: string, ghost: VertexGhost, intentAt: (v: VertexId) => BoardIntent) => {
+    for (const id of ids) spots.set(id, [...(spots.get(id) ?? []), { label, ghost, intent: intentAt(id) }]);
+  };
+  offer(hints.settlements, 'Build settlement', 'settlement', (vertex) => action({ type: 'placeSettlement', vertex }));
+  offer(hints.cities, 'Upgrade to city', 'city', (vertex) => action({ type: 'placeCity', vertex }));
+  offer(hints.walls, 'Build city wall', 'wall', (vertex) => action({ type: 'buildWall', vertex }));
+  offer(hints.knights, 'Place knight', 'knight', (vertex) => action({ type: 'buildKnight', vertex }));
+  offer(hints.knight.activate, 'Activate knight (1 grain)', 'pick', (vertex) => action({ type: 'activateKnight', vertex }));
+  offer(hints.knight.promote, 'Promote knight (1 wool, 1 ore)', 'pick', (vertex) => action({ type: 'promoteKnight', vertex }));
+  const movers = new Set([...knightVertices(hints.knight.moves), ...knightVertices(hints.knight.displace)]);
+  offer([...movers], 'Move knight', 'pick', (from) => ui({ type: 'knightMoveFrom', from }));
+  offer(hints.knight.chaseRobber, 'Chase the robber', 'pick', (knight) => action({ type: 'chaseRobber', knight }));
+  return {
+    kind: 'quick',
+    spots: [...spots].map(([id, options]) => ({ id, options })),
+    roads: hints.roads,
+    pickRoad: (edge) => action({ type: 'placeRoad', edge }),
+  };
+}
+
 function mainTarget(view: GameView, mode: UiMode, hints: PlacementHints, me: PlayerId): BoardTarget {
   switch (mode.kind) {
     case 'placing':
@@ -119,6 +153,7 @@ function mainTarget(view: GameView, mode: UiMode, hints: PlacementHints, me: Pla
     case 'progress':
       return draftTarget(mode.draft, view, me);
     case 'idle':
+      return quickTarget(hints);
     case 'trading':
     case 'yearOfPlenty':
     case 'monopoly':

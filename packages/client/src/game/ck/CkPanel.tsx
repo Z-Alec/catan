@@ -138,7 +138,7 @@ export function ProgressHand({ view, ck, onPlay }: { view: GameView; ck: PublicC
         const { ok, why } = progressPlayable(view, card);
         const track = trackOf(card);
         return (
-          <li key={`${card}-${i}`} className="progress-card" style={{ '--track': TRACK_COLOR[track] }}>
+          <li key={`${card}-${i}`} className="progress-card" style={{ '--track': TRACK_COLOR[track] }} title={PROGRESS_BLURB[card]}>
             <div className="progress-text">
               <strong>{PROGRESS_LABEL[card]}</strong>
               <small>{PROGRESS_BLURB[card]}</small>
@@ -150,7 +150,7 @@ export function ProgressHand({ view, ck, onPlay }: { view: GameView; ck: PublicC
         );
       })}
       {ck.vpCards.map((card, i) => (
-        <li key={`${card}-${i}`} className="progress-card vp" style={{ '--track': TRACK_COLOR[trackOf(card)] }}>
+        <li key={`${card}-${i}`} className="progress-card vp" style={{ '--track': TRACK_COLOR[trackOf(card)] }} title={VP_CARD_BLURB[card]}>
           <div className="progress-text">
             <strong>{PROGRESS_LABEL[card]}</strong>
             <small>{VP_CARD_BLURB[card]}</small>

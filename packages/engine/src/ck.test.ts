@@ -391,6 +391,17 @@ describe('progress cards', () => {
     expect(refuse({ ...state, phase: { kind: 'main' } }, a, { type: 'playProgress', play: { card: 'alchemist', red: 1, yellow: 1 } })).toMatch(/before you roll/);
   });
 
+  it('road building places two free roads even when you cannot afford a road', () => {
+    const { state, a } = threeSeats(21);
+    const [home, next] = path(2);
+    seatOf(state, a).settlements = [home!];
+    seatOf(state, a).roads = roadsAlong([home!, next!]);
+    seatOf(state, a).hand = emptyHand();
+    seatOf(state, a).ck!.progressCards = ['roadBuildingProgress'];
+    const s = act(state, a, { type: 'playProgress', play: { card: 'roadBuildingProgress' } });
+    expect(s.phase).toMatchObject({ kind: 'roadBuilding', remaining: 2 });
+  });
+
   it('spy shows one opponent’s hand to you alone and lets you take a card', () => {
     const { state, a, b, c } = threeSeats(23);
     seatOf(state, a).ck!.progressCards = ['spy'];

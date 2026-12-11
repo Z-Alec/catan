@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
 import {
   hexCenter,
   hexCorner,
@@ -13,7 +13,7 @@ import {
 } from '@hexlands/engine';
 import { PLAYER_HEX, TERRAIN_FILL } from '../../ui/palette';
 import { knightsOnBoard, type PlacedKnight } from '../ck/boardQueries';
-import type { BoardIntent, BoardTarget, VertexGhost } from '../target';
+import type { BoardIntent, BoardTarget, QuickSpot, VertexGhost } from '../target';
 import { Knight, Merchant, Metropolis, PickRing, Wall } from './CkPieces';
 import { City, NumberToken, PortMarker, Road, Robber, Settlement } from './Pieces';
 import { TerrainArt } from './TerrainArt';
@@ -102,6 +102,9 @@ export function Board({ view, target, myColor, onIntent }: BoardProps) {
   const topo = topology(view.board.layout);
   const own = useMemo(() => owners(view), [view]);
   const [hover, setHover] = useState<number | null>(null);
+  const [menu, setMenu] = useState<QuickMenuState | null>(null);
+  const closeMenu = useCallback(() => setMenu(null), []);
+  useEffect(closeMenu, [view, closeMenu]);
   const rolled = view.lastRoll ? view.lastRoll.red + view.lastRoll.yellow : null;
   const ghost = myColor ? PLAYER_HEX[myColor] : '#ffffff';
   const centers = useMemo(() => new Map(view.board.tiles.map((t) => [t.id as number, scale(hexCenter(t))])), [view.board.tiles]);
@@ -110,7 +113,7 @@ export function Board({ view, target, myColor, onIntent }: BoardProps) {
   const merchant = view.ck?.merchant ?? null;
   const merchantColor = merchant ? view.players.find((p) => p.id === merchant.owner)?.color ?? 'white' : null;
   const colorOf = new Map(view.players.map((p) => [p.id, p.color]));
-  const layerProps = { topo, centerOf, target, hover, setHover, ghost, own, onIntent };
+  const layerProps = { topo, centerOf, target, hover, setHover, ghost, own, onIntent, onMenu: setMenu };
   const box = useMemo(() => boardBox(topo), [topo]);
   const zoom = useBoardZoom(box, boardIdentity(view));
   const svgClass = `${isUnzoomed(zoom.view) ? '' : 'zoomed'}${zoom.dragging ? ' dragging' : ''}`;
@@ -200,6 +203,16 @@ export function Board({ view, target, myColor, onIntent }: BoardProps) {
           {target.kind !== 'tile' && <TargetLayer {...layerProps} />}
         </g>
       </svg>
+      {menu && (
+        <QuickMenu
+          menu={menu}
+          onClose={closeMenu}
+          onPick={(intent) => {
+            closeMenu();
+            onIntent(intent);
+          }}
+        />
+      )}
       <div className="board-zoom">
         <button type="button" aria-label="Zoom in" title="Zoom in" disabled={zoom.view.scale >= MAX_SCALE} onClick={zoom.zoomIn}>
           +
@@ -267,6 +280,7 @@ function TargetLayer({
   ghost,
   own,
   onIntent,
+  onMenu,
 }: {
   topo: Topology;
   centerOf: (id: number) => Point;
@@ -276,10 +290,13 @@ function TargetLayer({
   ghost: string;
   own: Owners;
   onIntent: (intent: BoardIntent) => void;
+  onMenu: (menu: QuickMenuState) => void;
 }) {
   switch (target.kind) {
     case 'none':
       return null;
+    case 'quick':
+      return <QuickLayer topo={topo} target={target} ghost={ghost} own={own} onIntent={onIntent} onMenu={onMenu} />;
     case 'tile':
       return (
         <g className="targets">
@@ -341,4 +358,87 @@ function TargetLayer({
       return _exhaustive;
     }
   }
+}
+
+type QuickHover = { kind: 'vertex'; id: VertexId } | { kind: 'edge'; id: number } | null;
+
+export interface QuickMenuState {
+  spot: QuickSpot;
+  x: number;
+  y: number;
+}
+
+function QuickLayer({
+  topo,
+  target,
+  ghost,
+  own,
+  onIntent,
+  onMenu,
+}: {
+  topo: Topology;
+  target: Extract<BoardTarget, { kind: 'quick' }>;
+  ghost: string;
+  own: Owners;
+  onIntent: (intent: BoardIntent) => void;
+  onMenu: (menu: QuickMenuState) => void;
+}) {
+  const [hover, setHover] = useState<QuickHover>(null);
+
+  const choose = (spot: QuickSpot, e: ReactMouseEvent) => {
+    if (spot.options.length === 1) onIntent(spot.options[0]!.intent);
+    else onMenu({ spot, x: e.clientX, y: e.clientY });
+  };
+
+  return (
+    <g className="targets quick" onMouseLeave={() => setHover(null)}>
+      {target.roads.map((id) => {
+        const [a, b] = topo.edgeVertices[id]!;
+        const from = scale(topo.vertexPositions[a]!);
+        const to = scale(topo.vertexPositions[b]!);
+        const hovered = hover?.kind === 'edge' && hover.id === id;
+        return (
+          <g key={`e${id}`} onMouseEnter={() => setHover({ kind: 'edge', id })} onClick={() => onIntent(target.pickRoad(id))} className="target-edge">
+            {hovered && <Road from={from} to={to} fill={ghost} ghost />}
+            <line x1={from.x} y1={from.y} x2={to.x} y2={to.y} className="target-hit" />
+          </g>
+        );
+      })}
+      {target.spots.map((spot) => {
+        const at = scale(topo.vertexPositions[spot.id]!);
+        const hovered = hover?.kind === 'vertex' && hover.id === spot.id;
+        return (
+          <g key={`v${spot.id}`} onMouseEnter={() => setHover({ kind: 'vertex', id: spot.id })} onClick={(e) => choose(spot, e)} className="target-vertex">
+            {hovered && <VertexGhostPiece ghost={spot.options[0]!.ghost} at={at} fill={ghost} own={own} id={spot.id} />}
+            <circle cx={at.x} cy={at.y} r={22} className="target-hit" />
+          </g>
+        );
+      })}
+    </g>
+  );
+}
+
+function QuickMenu({ menu, onPick, onClose }: { menu: QuickMenuState; onPick: (intent: BoardIntent) => void; onClose: () => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    const onDown = (e: PointerEvent) => !ref.current?.contains(e.target as Node) && onClose();
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('pointerdown', onDown, true);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('pointerdown', onDown, true);
+    };
+  }, [onClose]);
+
+  return (
+    <div ref={ref} className="quick-menu" role="menu" style={{ left: menu.x, top: menu.y }}>
+      {menu.spot.options.map((option) => (
+        <button key={option.label} type="button" role="menuitem" onClick={() => onPick(option.intent)}>
+          {option.label}
+        </button>
+      ))}
+    </div>
+  );
 }
