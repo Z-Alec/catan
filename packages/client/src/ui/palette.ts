@@ -10,12 +10,12 @@ export const PLAYER_HEX: Record<PlayerColor, string> = {
 };
 
 export const PLAYER_INK: Record<PlayerColor, string> = {
-  red: '#ff8f86',
-  blue: '#82adff',
-  orange: '#ffb35c',
-  white: '#f2efe6',
-  green: '#7fd487',
-  purple: '#c39bf0',
+  red: '#c0332b',
+  blue: '#2559b8',
+  orange: '#c46a06',
+  white: '#6b6255',
+  green: '#2d7d37',
+  purple: '#7339b0',
 };
 
 export const TERRAIN_FILL: Record<Terrain, { base: string; shade: string; light: string }> = {
